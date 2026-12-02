@@ -126,6 +126,7 @@ final class Workspace {
     private(set) var notice: GitNotice?
     private(set) var feedback: String?
     private(set) var activity: String?
+    private var trashedFiles: [TrashedWorktreeFile] = []
     enum NetworkOperation: String {
         case fetch = "Fetch"
         case push = "Push"
@@ -564,6 +565,51 @@ final class Workspace {
     func worktreeFileDidChange() {
         projectFiles?.refresh()
         refresh()
+    }
+
+    func canTrashWorkingFile(_ file: GitFile) -> Bool {
+        activity == nil && status?.files.contains {
+            $0.path == file.path && $0.unstaged != .deleted && ($0.staged != .deleted || $0.unstaged != nil)
+        } == true
+    }
+
+    func trashWorkingFile(_ file: GitFile) {
+        guard canTrashWorkingFile(file) else { return }
+        guard projectFiles?.pendingEditor(at: file.path) == nil else {
+            report("Не удалось удалить «\(file.name)»", TrashedWorktreeFile.RecoveryError.unsavedChanges)
+            return
+        }
+        var changes = RepositoryChanges()
+        changes.include(file.path)
+        perform("Не удалось удалить «\(file.name)»", success: "В Корзине: \(file.name) · ⌘Z — вернуть",
+                activityLabel: "Перемещаем файл в Корзину", changes: changes) { git in
+            let trashed = try await Task.detached(priority: .utility) {
+                try TrashedWorktreeFile.moveToTrash(root: git.root, path: file.path)
+            }.value
+            self.trashedFiles.append(trashed)
+            if self.includedPaths.remove(file.path) != nil { self.saveCommitSelection() }
+            self.projectFiles?.refresh()
+        }
+    }
+
+    var canUndoFileDeletion: Bool { !trashedFiles.isEmpty && activity == nil }
+
+    func undoFileDeletion() {
+        guard canUndoFileDeletion, let trashed = trashedFiles.last else { return }
+        var changes = RepositoryChanges()
+        changes.include(trashed.path)
+        let name = (trashed.path as NSString).lastPathComponent
+        perform("Не удалось вернуть «\(name)»", success: "Файл возвращён: \(name)",
+                activityLabel: "Восстанавливаем файл", changes: changes) { git in
+            do {
+                try await Task.detached(priority: .utility) { try trashed.restore(in: git.root) }.value
+            } catch TrashedWorktreeFile.RecoveryError.missingItem {
+                self.trashedFiles.removeLast()
+                throw TrashedWorktreeFile.RecoveryError.missingItem
+            }
+            self.trashedFiles.removeLast()
+            self.projectFiles?.refresh()
+        }
     }
 
     private func scheduleWatchedRefresh() {
@@ -1149,12 +1195,13 @@ final class Workspace {
         }
     }
 
-    private func perform(_ label: String, success: String?, changes: RepositoryChanges = .everything,
+    private func perform(_ label: String, success: String?, activityLabel: String? = nil,
+                         changes: RepositoryChanges = .everything,
                          updatingIndex: Bool = false, conflictOperation: GitOperation? = nil,
                          cancellationFeedback: String? = nil, action: @escaping (Git) async throws -> Void) {
         guard let git, activity == nil else { return }
         isUpdatingIndex = updatingIndex
-        activity = label
+        activity = activityLabel ?? label
         if !updatingIndex { feedback = nil }
         pendingChanges.merge(readingChanges)
         pendingManualRefresh = pendingManualRefresh || readingManualRefresh

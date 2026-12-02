@@ -148,6 +148,14 @@ enum ProjectFileSystem {
     static func error() -> POSIXError {
         POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
+
+    static func withParent<T>(root: URL, path: String, _ action: (Int32, String) throws -> T) throws -> T {
+        let components = try components(path)
+        guard let name = components.last else { throw POSIXError(.EINVAL) }
+        let directory = try openDirectory(root: root, components: components.dropLast())
+        defer { close(directory) }
+        return try action(directory, name)
+    }
 }
 
 enum WorktreeFileError: LocalizedError {
@@ -166,7 +174,7 @@ struct WorktreeFileDraft: Sendable {
     fileprivate let original: Data
 
     static func read(root: URL, path: String) throws -> Self {
-        try withParent(root: root, path: path) { directory, name in
+        try ProjectFileSystem.withParent(root: root, path: path) { directory, name in
             let snapshot = try snapshot(in: directory, name: name)
             guard let text = ProjectFileContent.decode(snapshot.bytes, truncated: false),
                   !text.unicodeScalars.contains(where: ProjectFileContent.isBinaryControl) else {
@@ -184,7 +192,7 @@ struct WorktreeFileDraft: Sendable {
         var bytes = Data(original.prefix(bomSize))
         bytes.append(payload)
         guard bytes.count <= ProjectFileContent.byteLimit else { throw WorktreeFileError.unsupported }
-        try Self.withParent(root: root, path: path) { directory, name in
+        try ProjectFileSystem.withParent(root: root, path: path) { directory, name in
             let current = try Self.snapshot(in: directory, name: name)
             guard current.bytes == original else { throw WorktreeFileError.changed }
             let temporary = ".branchline-edit-" + UUID().uuidString
@@ -205,21 +213,6 @@ struct WorktreeFileDraft: Sendable {
         return Self(text: text, original: bytes)
     }
 
-    static func trash(root: URL, path: String) throws {
-        try withParent(root: root, path: path) { directory, name in
-            var info = stat()
-            guard fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
-                throw ProjectFileSystem.error()
-            }
-            let kind = info.st_mode & S_IFMT
-            guard kind == S_IFREG || kind == S_IFLNK else { throw POSIXError(.EINVAL) }
-            var parent = [CChar](repeating: 0, count: Int(MAXPATHLEN))
-            guard fcntl(directory, F_GETPATH, &parent) == 0 else { throw ProjectFileSystem.error() }
-            let url = URL(fileURLWithFileSystemRepresentation: parent, isDirectory: true, relativeTo: nil)
-            try FileManager.default.trashItem(at: url.appendingPathComponent(name), resultingItemURL: nil)
-        }
-    }
-
     private static func snapshot(in directory: Int32, name: String) throws -> (bytes: Data, info: stat) {
         let file = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard file >= 0 else { throw ProjectFileSystem.error() }
@@ -229,12 +222,68 @@ struct WorktreeFileDraft: Sendable {
         }
         return (snapshot.bytes, snapshot.info)
     }
+}
 
-    private static func withParent<T>(root: URL, path: String, _ action: (Int32, String) throws -> T) throws -> T {
-        let components = try ProjectFileSystem.components(path)
-        guard let name = components.last else { throw POSIXError(.EINVAL) }
-        let directory = try ProjectFileSystem.openDirectory(root: root, components: components.dropLast())
-        defer { close(directory) }
-        return try action(directory, name)
+struct TrashedWorktreeFile: Sendable {
+    let path: String
+    private let url: URL
+    private let device: dev_t
+    private let inode: ino_t
+
+    enum RecoveryError: LocalizedError {
+        case missingLocation, missingItem, occupied, unsavedChanges
+
+        var errorDescription: String? {
+            switch self {
+            case .missingLocation: "Файл перемещён в Корзину. macOS не вернула его расположение для отмены."
+            case .missingItem: "Исходный файл больше недоступен в Корзине."
+            case .occupied: "На прежнем месте уже есть файл. Переместите его и повторите отмену."
+            case .unsavedChanges: "Дождитесь окончания сохранения файла перед удалением."
+            }
+        }
+    }
+
+    static func moveToTrash(root: URL, path: String) throws -> Self {
+        try moveToTrash(root: root, path: path) { source in
+            var trashed: NSURL?
+            try FileManager.default.trashItem(at: source, resultingItemURL: &trashed)
+            guard let url = trashed as URL? else { throw RecoveryError.missingLocation }
+            return url
+        }
+    }
+
+    static func moveToTrash(root: URL, path: String, recycle: (URL) throws -> URL) throws -> Self {
+        try ProjectFileSystem.withParent(root: root, path: path) { directory, name in
+            var info = stat()
+            guard fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
+                throw ProjectFileSystem.error()
+            }
+            let kind = info.st_mode & S_IFMT
+            guard kind == S_IFREG || kind == S_IFLNK else { throw POSIXError(.EINVAL) }
+            var parent = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            guard fcntl(directory, F_GETPATH, &parent) == 0 else { throw ProjectFileSystem.error() }
+            let parentURL = URL(fileURLWithFileSystemRepresentation: parent, isDirectory: true, relativeTo: nil)
+            let url = try recycle(parentURL.appendingPathComponent(name))
+            return Self(path: path, url: url, device: info.st_dev, inode: info.st_ino)
+        }
+    }
+
+    func restore(in root: URL) throws {
+        try ProjectFileSystem.withParent(root: root, path: path) { directory, name in
+            try url.withUnsafeFileSystemRepresentation { source in
+                guard let source else { throw POSIXError(.EINVAL) }
+                var info = stat()
+                guard lstat(source, &info) == 0 else {
+                    if errno == ENOENT { throw RecoveryError.missingItem }
+                    throw ProjectFileSystem.error()
+                }
+                guard info.st_dev == device, info.st_ino == inode else { throw RecoveryError.missingItem }
+                // Check and move in the same syscall so a concurrent writer cannot be overwritten.
+                guard renameatx_np(AT_FDCWD, source, directory, name, UInt32(RENAME_EXCL)) == 0 else {
+                    if errno == EEXIST { throw RecoveryError.occupied }
+                    throw ProjectFileSystem.error()
+                }
+            }
+        }
     }
 }

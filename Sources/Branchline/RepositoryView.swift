@@ -653,6 +653,24 @@ struct RepositoryView<ProjectTabs: View>: View {
                     if direction == .up { moveWorkingFile(-1) }
                     if direction == .down { moveWorkingFile(1) }
                 }
+                .background {
+                    CommitFileShortcuts { event in
+                        guard changesFocused, sheet == nil, confirmation == nil, workspace.notice == nil else {
+                            return false
+                        }
+                        if event.keyCode == 51 {
+                            guard let selected = workspace.focus, selected.context.isWorkingFile,
+                                  workspace.canTrashWorkingFile(selected.file) else { return false }
+                            if !event.isARepeat { workspace.trashWorkingFile(selected.file) }
+                        } else if event.charactersIgnoringModifiers?.lowercased() == "z" {
+                            guard workspace.canUndoFileDeletion else { return false }
+                            if !event.isARepeat { workspace.undoFileDeletion() }
+                        } else {
+                            return false
+                        }
+                        return true
+                    }
+                }
             }
             .overlay {
                 if workspace.hasWorkingStatus && first.isEmpty && second.isEmpty {
@@ -847,8 +865,11 @@ struct RepositoryView<ProjectTabs: View>: View {
                file.staged != .deleted || file.unstaged != nil {
                 Button("Редактировать файл…") { editFile(file.path) }
                     .disabled(workspace.activity != nil)
-                Button("Переместить в Корзину…", role: .destructive) { trashFile(file) }
-                    .disabled(workspace.activity != nil)
+                Button("Delete", systemImage: "trash", role: .destructive) {
+                    changesFocused = true
+                    workspace.trashWorkingFile(file)
+                }
+                .disabled(!workspace.canTrashWorkingFile(file))
             }
             if context.isWorkingFile, context != .staged, allowsRollback(file) {
                 Button("Rollback…") { confirmRollback(file) }.disabled(workspace.activity != nil)
@@ -874,22 +895,6 @@ struct RepositoryView<ProjectTabs: View>: View {
     private func editFile(_ path: String) {
         guard workspace.activity == nil, let root = workspace.git?.root else { return }
         sheet = .editFile(root, path)
-    }
-
-    private func trashFile(_ file: GitFile) {
-        guard workspace.activity == nil, let root = workspace.git?.root else { return }
-        confirmation = Confirmation(title: "Переместить «\(file.name)» в Корзину?",
-                                    message: file.path, button: "В Корзину", destructive: true) {
-            guard workspace.activity == nil else { return }
-            Task {
-                do {
-                    try await Task.detached { try WorktreeFileDraft.trash(root: root, path: file.path) }.value
-                    workspace.worktreeFileDidChange()
-                } catch {
-                    workspace.report("Не удалось переместить файл в Корзину", error)
-                }
-            }
-        }
     }
 
     private var patchPane: some View {
@@ -1423,6 +1428,43 @@ struct RepositoryView<ProjectTabs: View>: View {
             } catch {
                 workspace.report("Не удалось прочитать список remote", error)
             }
+        }
+    }
+}
+
+private struct CommitFileShortcuts: NSViewRepresentable {
+    let handle: (NSEvent) -> Bool
+
+    func makeNSView(context: Context) -> ShortcutView { ShortcutView() }
+
+    func updateNSView(_ view: ShortcutView, context: Context) {
+        view.handle = handle
+    }
+
+    static func dismantleNSView(_ view: ShortcutView, coordinator: Void) {
+        view.stopMonitoring()
+    }
+
+    final class ShortcutView: NSView {
+        var handle: ((NSEvent) -> Bool)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stopMonitoring()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let window = self.window, window.isKeyWindow,
+                      (event.window ?? NSApp.keyWindow) === window, !self.isHiddenOrHasHiddenAncestor,
+                      event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+                      (window.firstResponder as? NSTextView)?.isEditable != true else { return event }
+                return self.handle?(event) == true ? nil : event
+            }
+        }
+
+        func stopMonitoring() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
         }
     }
 }

@@ -15,6 +15,8 @@ enum GitKeymap {
     static let vcsOperations = KeyboardShortcut("v", modifiers: .control)
     static let findAction = KeyboardShortcut("a", modifiers: [.command, .shift])
     static let rollback = KeyboardShortcut("z", modifiers: [.command, .option])
+    static let deleteFile = KeyboardShortcut(.delete, modifiers: .command)
+    static let undoFileDeletion = KeyboardShortcut("z")
     static let amend = KeyboardShortcut("m", modifiers: [.control, .option])
     static let stage = KeyboardShortcut("a", modifiers: [.command, .option])
     static let showDiff = KeyboardShortcut("d")
@@ -39,6 +41,7 @@ enum GitKeymap {
         case f7: key = "F7"
         case f12: key = "F12"
         case .return: key = "↩"
+        case .delete: key = "⌫"
         case .leftArrow: key = "←"
         case .rightArrow: key = "→"
         default: key = String(shortcut.key.character).uppercased()
@@ -93,6 +96,9 @@ struct GitKeymapView: View {
             Shortcut("Include in Commit / Stage", "Отметить файл для коммита или добавить в индекс", GitKeymap.stage),
             Shortcut("Amend", "Переключить исправление последнего локального коммита", GitKeymap.amend),
             Shortcut("Rollback…", "Открыть подтверждение отката изменений", GitKeymap.rollback),
+            Shortcut("Delete", "Переместить выбранный файл из списка Commit в Корзину", GitKeymap.deleteFile),
+            Shortcut("Отменить удаление файла", "Вернуть последний файл из Корзины, пока активен список Commit",
+                     GitKeymap.undoFileDeletion),
         ]),
         Group(name: "Просмотр diff", shortcuts: [
             Shortcut("Show Diff", "Открыть diff выбранного файла", GitKeymap.showDiff),
