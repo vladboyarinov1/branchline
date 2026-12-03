@@ -11,6 +11,7 @@
 
 ## Learn more
 
+- [Project website](https://vladboyarinov1.github.io/branchline/): A product overview with the app screenshot and demo.
 - [Source repository](https://github.com/vladboyarinov1/branchline): Swift, SwiftUI, and AppKit source, with an MIT license.
 - [User guide](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/docs/usage.md): Git workflows, keyboard shortcuts, the editor, and the terminal.
 - [MacPip listing](https://macpip.com/apps/branchline.md): Public catalog entry with screenshots on the app page.

@@ -1,0 +1,9 @@
+# Branchline
+
+> A free, lightweight Git client for macOS 14 or later on Apple Silicon and Intel.
+
+## Project
+
+- [Project website](https://vladboyarinov1.github.io/branchline/): Git workflow, requirements, and download.
+- [Project index](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/llms.txt): Source code, releases, and documentation.
+- [Installation guide](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/docs/installation.md): Homebrew, DMG, and first launch.
