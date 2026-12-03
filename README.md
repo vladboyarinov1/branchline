@@ -1,12 +1,16 @@
 # Branchline
 
-A native Git client for macOS. Review diffs, browse commit history, and commit and push changes from one window.
+A lightweight native Git client for macOS. Review diffs, browse commit history, and commit and push changes from one window.
 
 I built Branchline for the part of coding that comes after the edits. Whether you wrote them yourself or an agent did, you can see exactly what changed, pick what goes into the commit, and check what you're about to push. The Git panels and shortcuts will feel familiar if you've used WebStorm.
 
 [**Download for macOS**](https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline.dmg) · macOS 14+ · Apple Silicon and Intel · [Русский](README.ru.md)
 
 ![Branchline showing changed files, a side-by-side TypeScript diff, and the commit graph for the sample Signalboard repository](docs/branchline-signalboard.png)
+
+## Small by design
+
+The download is under 10 MB. Branchline loads history in pages and opens diffs on demand. On an Apple Silicon Mac, version 1.0.20 used about 53 MiB of physical memory at idle with the sample repository open and the terminal closed.
 
 ## What you can do
 
