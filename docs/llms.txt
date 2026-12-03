@@ -7,3 +7,4 @@
 - [Project website](https://vladboyarinov1.github.io/branchline/): Git workflow, requirements, and download.
 - [Project index](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/llms.txt): Source code, releases, and documentation.
 - [Installation guide](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/docs/installation.md): Homebrew, DMG, and first launch.
+- [Review Codex changes](https://vladboyarinov1.github.io/branchline/review-codex-changes/): Review diffs, run checks, and choose what to commit and push.

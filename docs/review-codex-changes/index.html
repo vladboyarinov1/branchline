@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#191a1f">
+  <title>How to review Codex changes before committing on Mac | Branchline</title>
+  <meta name="description" content="Review the files Codex changed, inspect the Git diff, and choose what goes into your commit. A practical macOS workflow with a sample repository.">
+  <link rel="canonical" href="https://vladboyarinov1.github.io/branchline/review-codex-changes/">
+  <link rel="icon" href="../branchline-icon.png" type="image/png">
+  <link rel="stylesheet" href="../site.css">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Branchline">
+  <meta property="og:title" content="How to review Codex changes before committing on Mac">
+  <meta property="og:description" content="Read the diff, run your checks, and preview what you’re about to push.">
+  <meta property="og:url" content="https://vladboyarinov1.github.io/branchline/review-codex-changes/">
+  <meta property="og:image" content="https://vladboyarinov1.github.io/branchline/branchline-signalboard.png">
+  <meta property="og:image:alt" content="Branchline showing a side-by-side TypeScript diff in the sample Signalboard repository">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+  <main class="guide">
+    <article>
+      <header>
+        <a class="guide-home" href="../">
+          <img src="../branchline-icon.png" alt="" width="24" height="24">
+          Branchline
+        </a>
+        <h1>How to review Codex changes before committing on Mac</h1>
+        <p class="guide-lead">When Codex finishes editing, open the repository in Branchline and go through the actual Git diff. You can decide what to keep, run your checks, and see what will reach the remote.</p>
+      </header>
+
+      <figure class="guide-preview">
+        <img src="../branchline-signalboard-1120.webp"
+             srcset="../branchline-signalboard-1120.webp 1120w, ../branchline-signalboard-1920.webp 1920w"
+             sizes="(max-width: 46rem) calc(100vw - 2rem), 42rem"
+             alt="Branchline showing changed files, a side-by-side TypeScript diff, and the commit graph in Signalboard"
+             width="2800" height="1760" decoding="async">
+        <figcaption>The Signalboard sample repository. The Commit panel and Git Log stay visible while you read the diff.</figcaption>
+      </figure>
+
+      <section>
+        <h2>Start with the files Codex changed</h2>
+        <p>Open the same repository or worktree that Codex used. Press <kbd>⌘0</kbd> to show Commit, then check both <strong>Changes</strong> and <strong>Unversioned Files</strong>. Click a filename to open its diff. Use <kbd>F7</kbd> to jump to the next change.</p>
+        <p>For a TypeScript change, I start with the component, then look for the test that covers the new behavior. I also look at any lockfile or config changes separately. A one-line component fix rarely needs an unrelated dependency update in the same commit.</p>
+      </section>
+
+      <section>
+        <h2>Run your checks and choose the files to commit</h2>
+        <p>Press <kbd>⌥F12</kbd> to open a terminal in the repository. Run the tests or formatter you normally use, then read the diff again if a command rewrites files. In Commit, tick the boxes next to the files that belong together.</p>
+        <p>The checkboxes select whole files. If Codex and you edited the same file and you only want some of its changes, stage those hunks with <code>git add -p</code> in the terminal, then use <strong>Git Index</strong> mode in the Commit panel.</p>
+      </section>
+
+      <section>
+        <h2>Check the destination before you push</h2>
+        <p>After committing, use <kbd>⌘9</kbd> to see the commit in Git Log. Open <strong>Push</strong> to review the destination branch and the list of outgoing commits. This is worth a look if you already had local commits when Codex started working.</p>
+      </section>
+
+      <section>
+        <h2>Try it with a sample repository</h2>
+        <p>Choose <strong>Open Demo</strong> in Branchline to see the workflow on sample files. Branchline is free, open source, and runs on macOS 14 or later on Apple Silicon and Intel.</p>
+        <a class="download" href="https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline.dmg">Download for macOS</a>
+        <p class="guide-install"><a href="https://github.com/vladboyarinov1/branchline/blob/main/docs/installation.md">Installation help</a></p>
+      </section>
+    </article>
+  </main>
+</body>
+</html>
