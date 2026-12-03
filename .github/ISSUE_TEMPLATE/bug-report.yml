@@ -1,0 +1,31 @@
+name: Bug report
+description: Report something that did not work as expected.
+body:
+  - type: input
+    id: branchline
+    attributes:
+      label: Branchline version
+      placeholder: "1.0.20"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and chip
+      placeholder: "macOS 27.1, Apple Silicon"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Which actions led to the problem? Describe the repository state if it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened?
+      description: Include what you expected and any relevant error message. Remove private repository URLs and credentials.
+    validations:
+      required: true

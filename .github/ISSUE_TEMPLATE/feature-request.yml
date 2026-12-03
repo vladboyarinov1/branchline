@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest a change to the way Branchline works.
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to do?
+      description: Describe the Git task or workflow you use today and where it gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What would help?
+      description: Describe what you would like to happen in Branchline.
+    validations:
+      required: true
