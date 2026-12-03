@@ -28,7 +28,7 @@ struct WorktreeFileEditor: View {
                         RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.stroke)
                             .allowsHitTesting(false)
                     }
-                    .accessibilityLabel("Содержимое файла")
+                    .accessibilityLabel("File contents")
                     .focused($focused)
                     .disabled(saving)
             } else {
@@ -39,10 +39,10 @@ struct WorktreeFileEditor: View {
             }
             HStack {
                 Spacer()
-                Button("Отмена") { dismiss() }
+                Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(saving)
-                Button("Сохранить", action: save)
+                Button("Save", action: save)
                     .keyboardShortcut(.defaultAction)
                     .keyboardShortcut("s")
                     .disabled(saving || (draft.map { text.hasSameFileBytes(as: $0.text) } ?? true))

@@ -79,7 +79,7 @@ struct DiffView: View {
         let request = DiffPreviewRequest(target: target, patch: error == nil ? source?.patch : nil, position: fileNavigation?.position)
         VStack(spacing: 0) {
             CodeFileHeading(file: displayedTarget.file, pending: pending,
-                            loadingLabel: "Загрузка сравнения", colors: colors)
+                            loadingLabel: "Loading diff", colors: colors)
             StudioRule()
             toolbar(visible, position: showsPriorSelection ? visible?.position : request.position,
                     enabled: !showsPriorSelection, colors: colors)
@@ -107,11 +107,11 @@ struct DiffView: View {
                         .allowsHitTesting(showRows)
                         .accessibilityHidden(!showRows)
                         if let error {
-                            message("Diff недоступен", description: error, icon: "exclamationmark.circle")
+                            message("Diff unavailable", description: error, icon: "exclamationmark.circle")
                         } else if let document, document.isBinary && document.hunks.isEmpty {
-                            message("Двоичный файл", description: nil, icon: "doc")
+                            message("Binary file", description: nil, icon: "doc")
                         } else if let document, document.rowCount == 0 {
-                            message("Нет текстовых изменений", description: nil, icon: "equal.square")
+                            message("No text changes", description: nil, icon: "equal.square")
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -121,11 +121,11 @@ struct DiffView: View {
                 if let pendingFileStep {
                     let shortcut = GitKeymap.display(pendingFileStep.blockShortcut)
                     let hint = pendingFileStep == .next
-                        ? "Нажмите \(shortcut) ещё раз, чтобы открыть следующий файл."
-                        : "Нажмите \(shortcut) ещё раз, чтобы открыть предыдущий файл."
+                        ? "Press \(shortcut) again to open the next file."
+                        : "Press \(shortcut) again to open the previous file."
                     notice(hint, symbol: "doc.on.doc", colors: colors)
                 } else if document.isTruncated {
-                    notice("Предпросмотр сокращён.", symbol: "scissors", colors: colors)
+                    notice("Preview truncated.", symbol: "scissors", colors: colors)
                 }
             }
         }
@@ -192,10 +192,10 @@ struct DiffView: View {
                 HStack(spacing: 7) {
                     Text("+\(document.additions)")
                         .foregroundStyle(Color(nsColor: colors.addedInk))
-                        .accessibilityLabel("Добавлено строк: \(document.additions)")
+                        .accessibilityLabel("Lines added: \(document.additions)")
                     Text("−\(document.deletions)")
                         .foregroundStyle(Color(nsColor: colors.removedInk))
-                        .accessibilityLabel("Удалено строк: \(document.deletions)")
+                        .accessibilityLabel("Lines removed: \(document.deletions)")
                 }
                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .lineLimit(1)
@@ -204,29 +204,29 @@ struct DiffView: View {
             Spacer(minLength: 4)
             if let document, document.hunks.count > 1 {
                 HStack(spacing: 2) {
-                    blockButton("Предыдущий блок изменений", symbol: "chevron.up", direction: .previous,
+                    blockButton("Previous Change", symbol: "chevron.up", direction: .previous,
                                 count: document.hunks.count, enabled: enabled)
                     Text("\(activeHunk + 1) / \(document.hunks.count)")
                         .font(.system(size: 11).monospacedDigit())
                         .foregroundStyle(Color(nsColor: colors.muted))
                         .fixedSize()
-                        .accessibilityLabel("Блок \(activeHunk + 1) из \(document.hunks.count)")
-                    blockButton("Следующий блок изменений", symbol: "chevron.down", direction: .next,
+                        .accessibilityLabel("Change \(activeHunk + 1) of \(document.hunks.count)")
+                    blockButton("Next Change", symbol: "chevron.down", direction: .next,
                                 count: document.hunks.count, enabled: enabled)
                 }
             }
             if document?.hunks.isEmpty == false {
                 HStack(spacing: 1) {
-                    layoutButton(.split, title: "Сравнение рядом", symbol: "rectangle.split.2x1", colors: colors)
-                    layoutButton(.unified, title: "Сравнение одним списком", symbol: "rectangle", colors: colors)
+                    layoutButton(.split, title: "Side-by-Side Diff", symbol: "rectangle.split.2x1", colors: colors)
+                    layoutButton(.unified, title: "Unified Diff", symbol: "rectangle", colors: colors)
                 }
                 .padding(1)
                 .background(Color(nsColor: colors.canvas), in: RoundedRectangle(cornerRadius: 6))
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel("Режим сравнения")
+                .accessibilityLabel("Diff layout")
             }
             if let patch = preview?.patch, !patch.isEmpty {
-                toolbarButton("Скопировать патч", symbol: "doc.on.doc", enabled: enabled) {
+                toolbarButton("Copy Patch", symbol: "doc.on.doc", enabled: enabled) {
                     copyDiffText(patch)
                 }
             } else {
@@ -237,7 +237,7 @@ struct DiffView: View {
 
     private func fileControls(_ position: DiffFilePosition, enabled: Bool, colors: DiffColors) -> some View {
         HStack(spacing: 2) {
-            toolbarButton("Предыдущий файл", symbol: "arrow.left", shortcut: GitKeymap.previousFile,
+            toolbarButton("Previous File", symbol: "arrow.left", shortcut: GitKeymap.previousFile,
                           enabled: enabled && position.canMove(.previous)) {
                 _ = moveFile(.previous)
             }
@@ -245,8 +245,8 @@ struct DiffView: View {
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(Color(nsColor: colors.muted))
                 .fixedSize()
-                .accessibilityLabel("Файл \(position.index + 1) из \(position.count)")
-            toolbarButton("Следующий файл", symbol: "arrow.right", shortcut: GitKeymap.nextFile,
+                .accessibilityLabel("File \(position.index + 1) of \(position.count)")
+            toolbarButton("Next File", symbol: "arrow.right", shortcut: GitKeymap.nextFile,
                           enabled: enabled && position.canMove(.next)) {
                 _ = moveFile(.next)
             }
@@ -329,7 +329,7 @@ struct DiffView: View {
                                colors: DiffColors) -> some View {
         HStack(spacing: 0) {
             if document?.hunks.isEmpty == true {
-                columnLabel("Метаданные файла", colors: colors)
+                columnLabel("File metadata", colors: colors)
                     .padding(.horizontal, 10)
             } else if mode == .split {
                 columnLabel(target.oldLabel, colors: colors)
@@ -422,7 +422,7 @@ struct ProjectFilePreview: View {
         let request = Request(path: path, revision: revision)
         VStack(spacing: 0) {
             CodeFileHeading(file: GitFile(path: shownPath), pending: loaded?.path != path,
-                            loadingLabel: "Загрузка файла", colors: colors)
+                            loadingLabel: "Loading file", colors: colors)
             StudioRule()
             switch loaded?.content {
             case .editor(let editor):
@@ -434,14 +434,14 @@ struct ProjectFilePreview: View {
                     HStack(spacing: 8) {
                         Text(error).font(.system(size: 11)).foregroundStyle(Palette.red)
                         Spacer()
-                        Button("Повторить", action: editor.saveNow)
-                        Button("Перечитать…") { discard = editor }
+                        Button("Retry", action: editor.saveNow)
+                        Button("Reload…") { discard = editor }
                     }
                     .padding(WorkbenchLayout.panelInset)
                 }
             case .readOnly(let document):
                 ProjectFileTable(document: document, path: shownPath, colors: colors, syntax: syntax)
-                Text("Предпросмотр больших файлов доступен для чтения.")
+                Text("Large file previews are read-only.")
                     .font(.system(size: 11))
                     .foregroundStyle(Color(nsColor: colors.muted))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -449,9 +449,9 @@ struct ProjectFilePreview: View {
                     .padding(.vertical, 6)
                     .background(Color(nsColor: colors.chrome))
             case .unsupported:
-                EmptyPanel(icon: "doc", title: "Для этого файла нет текстового предпросмотра")
+                EmptyPanel(icon: "doc", title: "Text preview unavailable for this file")
             case .failed(let reason):
-                EmptyPanel(icon: "exclamationmark.circle", title: "Не удалось прочитать файл", subtitle: reason)
+                EmptyPanel(icon: "exclamationmark.circle", title: "Couldn't read file", subtitle: reason)
             case nil:
                 Color.clear.accessibilityHidden(true)
             }
@@ -463,10 +463,10 @@ struct ProjectFilePreview: View {
             await model.previewCache.load(model: model, path: request.path, revision: request.revision)
             if !Task.isCancelled, let content = model.previewCache.content(at: request.path) { loaded = content }
         }
-        .confirmationDialog("Отбросить несохранённый текст и перечитать файл?", isPresented: Binding(
+        .confirmationDialog("Discard unsaved edits and reload the file?", isPresented: Binding(
             get: { discard != nil }, set: { if !$0 { discard = nil } }
         ), titleVisibility: .visible, presenting: discard) { editor in
-            Button("Перечитать с диска", role: .destructive) { model.discardEditor(editor) }
+            Button("Reload from Disk", role: .destructive) { model.discardEditor(editor) }
         }
     }
 
@@ -566,7 +566,7 @@ private struct InlineCodeEditor: NSViewRepresentable {
         text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         text.textContainer?.widthTracksTextView = false
         text.textContainer?.containerSize = text.maxSize
-        text.setAccessibilityLabel("Содержимое файла")
+        text.setAccessibilityLabel("File contents")
         text.delegate = context.coordinator
         text.prepareHighlighting = { [weak coordinator = context.coordinator] text in
             coordinator?.highlight(text)
@@ -813,9 +813,9 @@ private final class DiffSplitHandleView: NSView {
         super.init(frame: .zero)
         setAccessibilityElement(true)
         setAccessibilityRole(.splitter)
-        setAccessibilityLabel("Разделитель сравнения")
-        setAccessibilityHelp("Перетащите или используйте стрелки. Двойной щелчок возвращает равные колонки.")
-        toolTip = "Потяните вправо, чтобы расширить левую колонку, или влево, чтобы расширить правую. Двойной щелчок делит ширину поровну."
+        setAccessibilityLabel("Diff divider")
+        setAccessibilityHelp("Drag or use the arrow keys. Double-click to reset the split.")
+        toolTip = "Drag to resize either column. Double-click to reset the split."
     }
 
     @available(*, unavailable)
@@ -1060,12 +1060,12 @@ private enum DiffLineKind: Sendable {
 
     var label: String {
         switch self {
-        case .source: "Код"
-        case .context: "Контекст"
-        case .addition: "Добавлено"
-        case .deletion: "Удалено"
-        case .hunk: "Блок изменений"
-        case .metadata: "Метаданные"
+        case .source: "Code"
+        case .context: "Context"
+        case .addition: "Added"
+        case .deletion: "Removed"
+        case .hunk: "Change block"
+        case .metadata: "Metadata"
         }
     }
 
@@ -1130,7 +1130,7 @@ private struct DiffHunk: Sendable {
 private struct DiffDocument: Sendable {
     static let previewLineLimit = 8_000
     static let longLineLimit = 3_000
-    private static let newlineNote = "Нет перевода строки в конце файла"
+    private static let newlineNote = "No newline at end of file"
 
     let id = UUID()
     // Store ranges into a shared patch. Only requested rows need their own text.
@@ -1498,7 +1498,7 @@ private struct ProjectFileTable: NSViewRepresentable {
 
     func updateNSView(_ view: DiffSurfaceView, context: Context) {
         view.configure(document: document, key: DiffPreviewKey(path: path, identity: nil), mode: .unified,
-                       colors: colors, oldLabel: "Содержимое файла", newLabel: "", syntax: syntax, onScroll: { _ in })
+                       colors: colors, oldLabel: "File contents", newLabel: "", syntax: syntax, onScroll: { _ in })
     }
 }
 
@@ -1596,7 +1596,7 @@ private final class DiffSurfaceView: NSView, NSTableViewDataSource, NSTableViewD
     func configure(document: DiffDocument, key: DiffPreviewKey? = nil, mode: DiffLayout, colors: DiffColors,
                    oldLabel: String, newLabel: String, syntax: DiffSyntax? = nil, onScroll: @escaping (Int) -> Void) {
         self.onScroll = onScroll
-        left.setAccessibilityLabel(mode == .split || document.isSource ? oldLabel : "Сравнение файлов")
+        left.setAccessibilityLabel(mode == .split || document.isSource ? oldLabel : "File diff")
         right.setAccessibilityLabel(newLabel)
         let previous = self.document
         let changedDocument = document.id != previous?.id
@@ -1848,7 +1848,7 @@ private final class DiffTableView: NSTableView {
         if !selectedRowIndexes.contains(clicked) { selectRowIndexes(IndexSet(integer: clicked), byExtendingSelection: false) }
         guard selectedRowIndexes.contains(clicked) else { return nil }
         let menu = NSMenu()
-        let item = NSMenuItem(title: "Скопировать строки", action: #selector(copyRows(_:)), keyEquivalent: "")
+        let item = NSMenuItem(title: "Copy Lines", action: #selector(copyRows(_:)), keyEquivalent: "")
         item.target = self
         menu.addItem(item)
         return menu
@@ -1923,9 +1923,9 @@ private final class DiffCellView: NSView {
             let number = (isRight ? line.newNumber : line.oldNumber) ?? line.newNumber
             setAccessibilityRole(.staticText)
             if line.kind == .source, let number {
-                setAccessibilityLabel("Строка \(number)")
+                setAccessibilityLabel("Line \(number)")
             } else {
-                setAccessibilityLabel(number.map { "Строка \($0). \(line.kind.label)" } ?? line.kind.label)
+                setAccessibilityLabel(number.map { "Line \($0). \(line.kind.label)" } ?? line.kind.label)
             }
             if line.kind == .hunk {
                 setAccessibilityValue(line.hunkContext.map(String.init))

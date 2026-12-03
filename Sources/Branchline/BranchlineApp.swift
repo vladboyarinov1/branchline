@@ -18,10 +18,10 @@ struct BranchlineApp: App {
         .defaultSize(width: 1360, height: 850)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("Открыть репозитории…", action: desk.chooseRepository)
+                Button("Open Repositories…", action: desk.chooseRepository)
                     .keyboardShortcut("o")
                 if !desk.recent.isEmpty {
-                    Menu("Недавние репозитории") {
+                    Menu("Recent Repositories") {
                         ForEach(desk.recent, id: \.self) { path in
                             let url = URL(fileURLWithPath: path, isDirectory: true)
                             Button(url.lastPathComponent) { desk.open(url) }
@@ -29,9 +29,9 @@ struct BranchlineApp: App {
                         }
                     }
                 }
-                Button("Открыть демо", action: desk.demo)
+                Button("Open Demo", action: desk.demo)
                 Divider()
-                Button("Закрыть вкладку") {
+                Button("Close Tab") {
                     if let id = desk.activeID { desk.close(id) }
                 }
                 .keyboardShortcut("w")
@@ -76,13 +76,13 @@ struct BranchlineApp: App {
                 gitCommand("Project", action: .projectFiles, shortcut: GitKeymap.projectFiles)
                 gitCommand("Terminal", action: .terminal, shortcut: GitKeymap.terminal)
                 Divider()
-                Toggle("Подсветка синтаксиса в diff", isOn: $highlightsSyntax)
+                Toggle("Diff Syntax Highlighting", isOn: $highlightsSyntax)
             }
             CommandGroup(after: .windowArrangement) {
-                Button("Предыдущий проект") { desk.selectAdjacent(-1) }
+                Button("Previous Project") { desk.selectAdjacent(-1) }
                     .keyboardShortcut("[", modifiers: [.command, .shift])
                     .disabled(desk.tabs.count < 2)
-                Button("Следующий проект") { desk.selectAdjacent(1) }
+                Button("Next Project") { desk.selectAdjacent(1) }
                     .keyboardShortcut("]", modifiers: [.command, .shift])
                     .disabled(desk.tabs.count < 2)
             }
@@ -167,7 +167,7 @@ private struct MainWindow: View {
         .alert(desk.notice?.title ?? "", isPresented: Binding(
             get: { desk.notice != nil }, set: { if !$0 { desk.clearNotice() } }
         )) {
-            Button("Закрыть", role: .cancel) { desk.clearNotice() }
+            Button("Close", role: .cancel) { desk.clearNotice() }
         } message: {
             Text(desk.notice?.message ?? "")
         }
@@ -198,9 +198,9 @@ private struct MainWindow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(WorkbenchIconButton(keepsEnabledAppearance: desk.loading))
-                .accessibilityLabel(showProgress ? "Открываем репозиторий" : "Открыть репозитории")
+                .accessibilityLabel(showProgress ? "Opening repository" : "Open Repositories")
                 .disabled(desk.loading)
-                .workbenchHint("Открыть репозитории", shortcut: KeyboardShortcut("o"))
+                .workbenchHint("Open Repositories", shortcut: KeyboardShortcut("o"))
             }
         }
         .frame(height: WorkbenchLayout.controlHeight)
@@ -255,8 +255,8 @@ private struct MainWindow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(WorkbenchIconButton(keepsEnabledAppearance: indexing))
-                .accessibilityLabel(showProgress ? "Git-операция в проекте \(tab.name)" : "Закрыть вкладку \(tab.name)")
-                .workbenchHint(showProgress ? "Git-операция в процессе" : "Закрыть вкладку",
+                .accessibilityLabel(showProgress ? "Git operation in \(tab.name)" : "Close \(tab.name) tab")
+                .workbenchHint(showProgress ? "Git operation in progress" : "Close Tab",
                                shortcut: selected ? KeyboardShortcut("w") : nil)
                 .disabled(tab.loaded?.activity != nil)
             }
@@ -279,14 +279,14 @@ private struct MainWindow: View {
         .contextMenu {
             if let index = desk.tabs.firstIndex(where: { $0.id == tab.id }) {
                 if index > 0 {
-                    Button("Переместить влево") { desk.move(tab.id, to: desk.tabs[index - 1].id) }
+                    Button("Move Left") { desk.move(tab.id, to: desk.tabs[index - 1].id) }
                 }
                 if index + 1 < desk.tabs.count {
-                    Button("Переместить вправо") { desk.move(tab.id, to: desk.tabs[index + 1].id) }
+                    Button("Move Right") { desk.move(tab.id, to: desk.tabs[index + 1].id) }
                 }
             }
-            Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([tab.root]) }
-            Button("Закрыть вкладку") { desk.close(tab.id) }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([tab.root]) }
+            Button("Close Tab") { desk.close(tab.id) }
                 .disabled(tab.loaded?.activity != nil)
         }
     }
@@ -303,16 +303,16 @@ private struct MainWindow: View {
                 DeferredVisibility(isPending: desk.loading) { showProgress in
                     if showProgress {
                         ProgressView().controlSize(.small)
-                            .accessibilityLabel("Открываем репозиторий")
+                            .accessibilityLabel("Opening repository")
                     }
                 }
             } else {
-                Text("Откройте Git-репозиторий")
+                Text("Open a Git repository")
                     .font(.system(size: 22, weight: .semibold))
                 HStack(spacing: 8) {
-                    Button("Выбрать папку…", action: desk.chooseRepository)
+                    Button("Choose Folder…", action: desk.chooseRepository)
                         .buttonStyle(StudioButton(kind: .primary))
-                    Button("Открыть демо", action: desk.demo)
+                    Button("Open Demo", action: desk.demo)
                         .buttonStyle(StudioButton())
                 }
             }

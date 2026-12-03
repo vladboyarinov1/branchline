@@ -79,33 +79,33 @@ struct GitKeymapView: View {
     }
 
     private static let groups: [Group] = [
-        Group(name: "Навигация", shortcuts: [
-            Shortcut("Commit Tool Window", "Открыть панель изменений", GitKeymap.commitToolWindow),
-            Shortcut("Project", "Показать или скрыть дерево файлов проекта", GitKeymap.projectFiles),
-            Shortcut("Git Log", "Открыть граф коммитов", GitKeymap.log),
-            Shortcut("Terminal", "Показать или скрыть терминал проекта", GitKeymap.terminal),
-            Shortcut("VCS Operations Popup", "Открыть список Git-команд", GitKeymap.vcsOperations),
-            Shortcut("Find Action", "Найти команду по имени", GitKeymap.findAction),
-            Shortcut("Search Log", "Найти коммит по сообщению или хешу", GitKeymap.focusCommitSearch),
+        Group(name: "Navigation", shortcuts: [
+            Shortcut("Commit Tool Window", "Open the Commit panel", GitKeymap.commitToolWindow),
+            Shortcut("Project", "Toggle the project file tree", GitKeymap.projectFiles),
+            Shortcut("Git Log", "Open the commit graph", GitKeymap.log),
+            Shortcut("Terminal", "Toggle the project terminal", GitKeymap.terminal),
+            Shortcut("VCS Operations Popup", "Open the list of Git actions", GitKeymap.vcsOperations),
+            Shortcut("Find Action", "Find an action by name", GitKeymap.findAction),
+            Shortcut("Search Log", "Find a commit by message or hash", GitKeymap.focusCommitSearch),
         ]),
-        Group(name: "Коммиты и синхронизация", shortcuts: [
-            Shortcut("Commit", "Открыть панель и перейти к сообщению коммита", GitKeymap.commit),
-            Shortcut("Commit and Push…", "Создать коммит и перейти к подтверждению отправки", GitKeymap.commitAndPush),
-            Shortcut("Push…", "Просмотреть назначение перед отправкой", GitKeymap.push),
-            Shortcut("Update Project", "Обновить текущую ветку", GitKeymap.update),
-            Shortcut("Include in Commit / Stage", "Отметить файл для коммита или добавить в индекс", GitKeymap.stage),
-            Shortcut("Amend", "Переключить исправление последнего локального коммита", GitKeymap.amend),
-            Shortcut("Rollback…", "Открыть подтверждение отката изменений", GitKeymap.rollback),
-            Shortcut("Delete", "Переместить выбранный файл из списка Commit в Корзину", GitKeymap.deleteFile),
-            Shortcut("Отменить удаление файла", "Вернуть последний файл из Корзины, пока активен список Commit",
+        Group(name: "Commits and sync", shortcuts: [
+            Shortcut("Commit", "Open Commit and focus the message field", GitKeymap.commit),
+            Shortcut("Commit and Push…", "Create a commit and open the push preview", GitKeymap.commitAndPush),
+            Shortcut("Push…", "Preview the destination before pushing", GitKeymap.push),
+            Shortcut("Update Project", "Update the current branch", GitKeymap.update),
+            Shortcut("Include in Commit / Stage", "Include the file in the commit or stage it", GitKeymap.stage),
+            Shortcut("Amend", "Toggle amending the last local commit", GitKeymap.amend),
+            Shortcut("Rollback…", "Review and confirm rolling back changes", GitKeymap.rollback),
+            Shortcut("Delete", "Move the selected file in Commit to the Trash", GitKeymap.deleteFile),
+            Shortcut("Undo Move to Trash", "Restore the last trashed file while the Commit list has focus",
                      GitKeymap.undoFileDeletion),
         ]),
-        Group(name: "Просмотр diff", shortcuts: [
-            Shortcut("Show Diff", "Открыть diff выбранного файла", GitKeymap.showDiff),
-            Shortcut("Previous Difference", "Перейти к предыдущему изменению", GitKeymap.previousDifference),
-            Shortcut("Next Difference", "Перейти к следующему изменению", GitKeymap.nextDifference),
-            Shortcut("Compare Previous File", "Открыть diff предыдущего файла", GitKeymap.previousFile),
-            Shortcut("Compare Next File", "Открыть diff следующего файла", GitKeymap.nextFile),
+        Group(name: "Reviewing diffs", shortcuts: [
+            Shortcut("Show Diff", "Show the selected file's diff", GitKeymap.showDiff),
+            Shortcut("Previous Difference", "Go to the previous change", GitKeymap.previousDifference),
+            Shortcut("Next Difference", "Go to the next change", GitKeymap.nextDifference),
+            Shortcut("Compare Previous File", "Show the previous file's diff", GitKeymap.previousFile),
+            Shortcut("Compare Next File", "Show the next file's diff", GitKeymap.nextFile),
         ]),
     ]
 
@@ -126,21 +126,21 @@ struct GitKeymapView: View {
                         .font(.system(size: 17))
                         .foregroundStyle(Palette.accent)
                         .accessibilityHidden(true)
-                    Text("Сочетания клавиш")
+                    Text("Keyboard Shortcuts")
                         .font(.system(size: 20, weight: .semibold))
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Button("Готово") { dismiss() }
+                    Button("Done") { dismiss() }
                         .keyboardShortcut(.cancelAction)
                         .buttonStyle(StudioButton())
                 }
-                StudioSearch(placeholder: "Название команды или клавиши", text: $search)
+                StudioSearch(placeholder: "Action name or shortcut", text: $search)
             }
             .padding(16)
             StudioRule()
 
             if filtered.isEmpty {
-                EmptyPanel(icon: "magnifyingglass", title: "Команды не найдены")
+                EmptyPanel(icon: "magnifyingglass", title: "No actions found")
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {

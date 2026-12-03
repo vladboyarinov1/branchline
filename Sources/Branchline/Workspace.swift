@@ -3,8 +3,8 @@ import Foundation
 import Observation
 
 enum WorkspaceMode: String, CaseIterable {
-    case changes = "Изменения"
-    case history = "История"
+    case changes = "Changes"
+    case history = "History"
 
     var icon: String {
         switch self {
@@ -216,19 +216,19 @@ final class Workspace {
         return status.upstream == nil || status.ahead > 0
     }
     var canAmend: Bool { amend && canEnableAmend }
-    var historyTitle: String { scope == "HEAD" ? branch : (selectedRef?.name ?? "Все ветки") }
+    var historyTitle: String { scope == "HEAD" ? branch : (selectedRef?.name ?? "All Branches") }
     var patchLabels: (String, String) {
         switch focus?.context {
         case .working(let unborn):
             let isNew = unborn || focus?.file.staged == .added || (focus.map { Self.isUnversioned($0.file) } ?? false)
-            return (isNew ? "Новый файл" : "HEAD", "Рабочая копия")
-        case .staged: return ("HEAD", "В индексе")
-        case .unstaged: return (focus?.file.unstaged == .untracked ? "Новый файл" : "В индексе", "Рабочая копия")
+            return (isNew ? "New file" : "HEAD", "Working Tree")
+        case .staged: return ("HEAD", "Index")
+        case .unstaged: return (focus?.file.unstaged == .untracked ? "New file" : "Index", "Working Tree")
         case .commit(let hash):
             let parent = detail?.commit.hash == hash ? detail?.commit.parents.first : nil
-            return (parent.map { String($0.prefix(8)) } ?? "До коммита", String(hash.prefix(8)))
-        case .comparison: return (branch, comparedRef?.name ?? "Ветка")
-        case nil: return ("До", "После")
+            return (parent.map { String($0.prefix(8)) } ?? "Before commit", String(hash.prefix(8)))
+        case .comparison: return (branch, comparedRef?.name ?? "Branch")
+        case nil: return ("Before", "After")
         }
     }
 
@@ -488,11 +488,11 @@ final class Workspace {
             do {
                 try await reloadState(git, changes: changes, userInitiated: userInitiated,
                                       snapshot: preloaded, restoringPreview: restoringPreview)
-                if userInitiated { feedback = "Репозиторий обновлён" }
+                if userInitiated { feedback = "Repository refreshed" }
             } catch is CancellationError {
             } catch {
                 guard !Task.isCancelled else { return }
-                if userInitiated { report("Не удалось обновить репозиторий", error) }
+                if userInitiated { report("Couldn't refresh repository", error) }
                 else { feedback = error.localizedDescription }
             }
         }
@@ -605,13 +605,13 @@ final class Workspace {
     func trashWorkingFile(_ file: GitFile) {
         guard canTrashWorkingFile(file) else { return }
         guard projectFiles?.pendingEditor(at: file.path) == nil else {
-            report("Не удалось удалить «\(file.name)»", TrashedWorktreeFile.RecoveryError.unsavedChanges)
+            report("Couldn't delete “\(file.name)”", TrashedWorktreeFile.RecoveryError.unsavedChanges)
             return
         }
         var changes = RepositoryChanges()
         changes.include(file.path)
-        perform("Не удалось удалить «\(file.name)»", success: "В Корзине: \(file.name) · ⌘Z — вернуть",
-                activityLabel: "Перемещаем файл в Корзину", changes: changes) { git in
+        perform("Couldn't delete “\(file.name)”", success: "Moved \(file.name) to Trash · ⌘Z to undo",
+                activityLabel: "Moving file to Trash", changes: changes) { git in
             let trashed = try await Task.detached(priority: .utility) {
                 try TrashedWorktreeFile.moveToTrash(root: git.root, path: file.path)
             }.value
@@ -628,8 +628,8 @@ final class Workspace {
         var changes = RepositoryChanges()
         changes.include(trashed.path)
         let name = (trashed.path as NSString).lastPathComponent
-        perform("Не удалось вернуть «\(name)»", success: "Файл возвращён: \(name)",
-                activityLabel: "Восстанавливаем файл", changes: changes) { git in
+        perform("Couldn't restore “\(name)”", success: "Restored \(name)",
+                activityLabel: "Restoring file", changes: changes) { git in
             do {
                 try await Task.detached(priority: .utility) { try trashed.restore(in: git.root) }.value
             } catch TrashedWorktreeFile.RecoveryError.missingItem {
@@ -1016,7 +1016,7 @@ final class Workspace {
             changedPaths.include(file.path)
             if let original = file.originalPath { changedPaths.include(original) }
         }
-        perform(undo ? "Убираем из индекса" : "Обновляем индекс", success: nil,
+        perform(undo ? "Unstaging files" : "Updating index", success: nil,
                 changes: changedPaths, updatingIndex: true) { git in
             if undo { try await git.unstage(files) }
             else { try await git.stage(files) }
@@ -1024,53 +1024,53 @@ final class Workspace {
     }
 
     func checkout(_ ref: GitRef) {
-        perform("Переключаем ветку", success: "Переключено на «\(ref.name)»") { git in
+        perform("Switching branch", success: "Switched to “\(ref.name)”") { git in
             try await git.checkout(ref)
             self.browse(nil)
         }
     }
 
     func createBranch(_ name: String, checkout: Bool, from start: GitRef? = nil) {
-        perform("Создаём ветку", success: "Ветка «\(name)» создана") { git in
+        perform("Creating branch", success: "Created branch “\(name)”") { git in
             try await git.createBranch(name, checkout: checkout, from: start)
             if checkout { self.browse(nil) }
         }
     }
 
     func renameBranch(_ ref: GitRef, to name: String) {
-        perform("Переименовываем ветку", success: "Ветка переименована в «\(name)»") { git in
+        perform("Renaming branch", success: "Renamed branch to “\(name)”") { git in
             try await git.renameBranch(ref, to: name)
             if self.selectedRef == ref { self.browse(nil) }
         }
     }
 
     func deleteBranch(_ ref: GitRef) {
-        perform("Удаляем ветку", success: "Ветка «\(ref.name)» удалена") { git in
+        perform("Deleting branch", success: "Deleted branch “\(ref.name)”") { git in
             try await git.deleteBranch(ref)
             if self.selectedRef == ref { self.browse(nil) }
         }
     }
 
     func integrate(_ ref: GitRef, using operation: GitOperation, into branch: String) {
-        perform(operation.name, success: "\(operation.name) завершён") {
+        perform(operation.name, success: "\(operation.name) complete") {
             try await $0.integrateBranch(ref, operation: operation, into: branch)
         }
     }
 
     func applyCommit(_ hash: String, operation: GitOperation, into branch: String) {
-        perform(operation.name, success: "\(operation.name) завершён") {
+        perform(operation.name, success: "\(operation.name) complete") {
             try await $0.applyCommit(hash, operation: operation, into: branch)
         }
     }
 
     func finish(_ operation: GitOperation, abort: Bool) {
-        perform(operation.name, success: abort ? "\(operation.name) отменён" : "\(operation.name) завершён") {
+        perform(operation.name, success: abort ? "\(operation.name) cancelled" : "\(operation.name) complete") {
             try await $0.finishOperation(operation, abort: abort)
         }
     }
 
     func rollback(_ file: GitFile) {
-        perform("Откатываем изменения", success: "Изменения в «\(file.name)» отменены") {
+        perform("Rolling back changes", success: "Rolled back changes to “\(file.name)”") {
             try await $0.restoreUnstaged(file)
         }
     }
@@ -1087,7 +1087,7 @@ final class Workspace {
         let previousScope = scope
         let previousSelection = selection
         let previousFileRevision = fileSelectionRevision
-        activity = "Сравниваем ветки"
+        activity = "Comparing branches"
         Task {
             defer {
                 activity = nil
@@ -1116,7 +1116,7 @@ final class Workspace {
                 diffSource = initialSource
                 patchError = initialError
             } catch {
-                if isCurrent() { report("Не удалось сравнить ветки", error) }
+                if isCurrent() { report("Couldn't compare branches", error) }
             }
         }
     }
@@ -1150,7 +1150,7 @@ final class Workspace {
         let amend = self.amend
         guard canCommit, let status else { return }
         let files = commitMode == .selectedFiles ? status.files.filter(isIncluded) : nil
-        perform(amend ? "Изменяем последний коммит" : "Создаём коммит", success: "Коммит сохранён") { git in
+        perform(amend ? "Amending last commit" : "Creating commit", success: "Commit created") { git in
             if let files {
                 try await git.commit(message, amend: amend, files: files)
                 self.includedPaths.subtract(files.map(\.path))
@@ -1175,17 +1175,17 @@ final class Workspace {
     }
 
     func fetch() {
-        performNetwork(.fetch, label: "Получаем коммиты") { try await $0.fetch() }
+        performNetwork(.fetch, label: "Fetching commits") { try await $0.fetch() }
     }
 
     func updateFromUpstream() {
         guard let branch = status?.branch, canUpdateFromUpstream else { return }
-        perform("Обновляем ветку", success: "Ветка обновлена", conflictOperation: .merge) {
+        perform("Updating branch", success: "Branch updated", conflictOperation: .merge) {
             try await $0.updateFromUpstream(expectedBranch: branch)
         }
     }
     func push(_ preview: GitPushPreview) {
-        performNetwork(.push, label: "Отправляем коммиты") { try await $0.push(preview) }
+        performNetwork(.push, label: "Pushing commits") { try await $0.push(preview) }
     }
 
     func canCancel(_ operation: NetworkOperation) -> Bool {
@@ -1204,8 +1204,8 @@ final class Workspace {
         let task = Task { try await action(git) }
         networkTask = task
         networkOperation = operation
-        perform(label, success: "\(operation.rawValue) завершён",
-                cancellationFeedback: "\(operation.rawValue) отменён") { _ in
+        perform(label, success: "\(operation.rawValue) complete",
+                cancellationFeedback: "\(operation.rawValue) cancelled") { _ in
             defer {
                 self.networkTask = nil
                 self.networkOperation = nil
@@ -1217,9 +1217,9 @@ final class Workspace {
 
     func reset(to hash: String, mode: GitResetMode, branch: String, head: String) {
         guard operation == nil else { return }
-        perform("Сбрасываем ветку", success: "Ветка сброшена") { [projectFiles] git in
+        perform("Resetting branch", success: "Branch reset") { [projectFiles] git in
             if let failed = await projectFiles?.flushEditors() {
-                throw GitError.command("Сохраните изменения в «\(failed.path)» и повторите сброс.")
+                throw GitError.command("Save your changes to “\(failed.path)” and try resetting again.")
             }
             try await git.reset(to: hash, mode: mode, expectedBranch: branch, expectedHead: head)
         }
@@ -1269,10 +1269,10 @@ final class Workspace {
             pendingManualRefresh = false
             do {
                 try await reloadState(git, changes: invalidation, userInitiated: userInitiated)
-                if userInitiated && success == nil { feedback = "Репозиторий обновлён" }
+                if userInitiated && success == nil { feedback = "Repository refreshed" }
             } catch {
                 commitAndPushPending = false
-                if userInitiated { report("Не удалось обновить репозиторий", error) }
+                if userInitiated { report("Couldn't refresh repository", error) }
                 else { feedback = error.localizedDescription }
             }
         }
@@ -1288,6 +1288,6 @@ final class Workspace {
     func copy(_ value: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(value, forType: .string)
-        feedback = "Скопировано"
+        feedback = "Copied"
     }
 }

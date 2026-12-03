@@ -213,8 +213,8 @@ struct StudioSearch: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.muted)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Очистить поиск")
-                .workbenchHint("Очистить поиск")
+                .accessibilityLabel("Clear Search")
+                .workbenchHint("Clear Search")
             }
         }
         .font(.system(size: 12))

@@ -82,9 +82,9 @@ struct RepositoryView<ProjectTabs: View>: View {
             get: { workspace.notice != nil }, set: { if !$0 { workspace.clearNotice() } }
         )) {
             if let message = workspace.notice?.message {
-                Button("Скопировать") { workspace.copy(message) }
+                Button("Copy") { workspace.copy(message) }
             }
-            Button("Закрыть", role: .cancel) { workspace.clearNotice() }
+            Button("Close", role: .cancel) { workspace.clearNotice() }
         } message: {
             Text(workspace.notice?.message ?? "")
         }
@@ -94,20 +94,20 @@ struct RepositoryView<ProjectTabs: View>: View {
             if let confirmation {
                 Button(confirmation.button, role: confirmation.destructive ? .destructive : nil, action: confirmation.run)
             }
-            Button("Отмена", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(confirmation?.message ?? "")
         }
         .sheet(item: $sheet, onDismiss: runQueuedAction) { action in
             switch action {
             case .branch(let start):
-                NameSheet(title: "New Branch", prompt: "Имя ветки", submit: "Создать", icon: "arrow.triangle.branch",
-                          subtitle: "Ветка начнётся от «\(start?.name ?? workspace.branch)».", showCheckout: true) {
+                NameSheet(title: "New Branch", prompt: "Branch name", submit: "Create", icon: "arrow.triangle.branch",
+                          subtitle: "The new branch will start at “\(start?.name ?? workspace.branch)”.", showCheckout: true) {
                     workspace.createBranch($0, checkout: $1, from: start)
                 }
             case .rename(let ref):
-                NameSheet(title: "Rename Branch", prompt: "Новое имя ветки", submit: "Переименовать",
-                          icon: "pencil", subtitle: "Локальная ветка «\(ref.name)».", initialValue: ref.name) {
+                NameSheet(title: "Rename Branch", prompt: "New branch name", submit: "Rename",
+                          icon: "pencil", subtitle: "Local branch “\(ref.name)”.", initialValue: ref.name) {
                     name, _ in if name != ref.name { workspace.renameBranch(ref, to: name) }
                 }
             case .push(let destination, let remotes):
@@ -198,7 +198,7 @@ struct RepositoryView<ProjectTabs: View>: View {
     private enum BottomDock {
         case terminal, history
 
-        var dividerLabel: String { self == .terminal ? "Высота терминала" : "Высота Git Log" }
+        var dividerLabel: String { self == .terminal ? "Terminal height" : "Git Log height" }
 
         static var initialHeight: Double {
             let defaults = UserDefaults.standard
@@ -256,7 +256,7 @@ struct RepositoryView<ProjectTabs: View>: View {
     private var branchPane: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 2) {
-                StudioSearch(placeholder: "Ветка или тег", text: $workspace.branchFilter)
+                StudioSearch(placeholder: "Branch or tag", text: $workspace.branchFilter)
                 Button { sheet = .branch(nil) } label: {
                     Image(systemName: "plus").font(.system(size: 11, weight: .medium))
                         .frame(width: 25, height: 27)
@@ -264,8 +264,8 @@ struct RepositoryView<ProjectTabs: View>: View {
                 }
                 .buttonStyle(WorkbenchIconButton())
                 .disabled(!canCreateBranch)
-                .accessibilityLabel("Создать ветку")
-                .workbenchHint("Создать ветку")
+                .accessibilityLabel("Create Branch")
+                .workbenchHint("Create Branch")
             }
             .padding(.horizontal, WorkbenchLayout.panelInset)
             .padding(.vertical, 4)
@@ -286,7 +286,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                     branchGroup("Remote", refs: visible.filter { $0.kind == .remote })
                     branchGroup("Tags", refs: visible.filter { $0.kind == .tag })
                     if !workspace.branchFilter.isEmpty && visible.isEmpty {
-                        Text("Совпадений нет").font(.system(size: 11)).foregroundStyle(Palette.muted)
+                        Text("No matches").font(.system(size: 11)).foregroundStyle(Palette.muted)
                             .padding(.horizontal, 9).padding(.vertical, 7)
                     }
                 }
@@ -359,11 +359,11 @@ struct RepositoryView<ProjectTabs: View>: View {
                 if !ref.tracking.isEmpty { BranchSyncBadge(tracking: ref.tracking) }
                 if workspace.favoriteRefs.contains(ref.id) {
                     Image(systemName: "star.fill").foregroundStyle(Palette.yellow).font(.system(size: 8))
-                        .accessibilityLabel("Избранная ветка")
+                        .accessibilityLabel("Favorite branch")
                 }
                 if ref.isCurrent {
                     Circle().fill(Palette.accent).frame(width: 5, height: 5)
-                        .accessibilityLabel("Текущая ветка")
+                        .accessibilityLabel("Current branch")
                 }
             }
             .font(.system(size: 12, weight: ref.isCurrent ? .semibold : .regular))
@@ -392,7 +392,7 @@ struct RepositoryView<ProjectTabs: View>: View {
         let runningPush = workspace.networkOperation == .push
         let cancelling = workspace.isCancellingNetworkOperation ? workspace.networkOperation?.rawValue : nil
         let progress = workspace.isUpdatingIndex ? nil
-            : (cancelling.map { "Отменяем \($0)" } ?? workspace.activity ?? (loadingRemotes ? "Читаем список remote" : nil))
+            : (cancelling.map { "Cancelling \($0)" } ?? workspace.activity ?? (loadingRemotes ? "Loading remotes" : nil))
         return HStack(alignment: .center, spacing: 6) {
             projectTabs
                 .padding(.leading, 78)
@@ -447,17 +447,17 @@ struct RepositoryView<ProjectTabs: View>: View {
             }
             .buttonStyle(StudioButton(kind: .quiet))
             .disabled(workspace.activity != nil && !workspace.canCancel(.fetch))
-            .accessibilityLabel(runningFetch ? "Отменить Fetch" : "Fetch")
-            .workbenchHint(runningFetch ? "Отменить Fetch" : "Fetch · Получить сведения с сервера")
+            .accessibilityLabel(runningFetch ? "Cancel Fetch" : "Fetch")
+            .workbenchHint(runningFetch ? "Cancel Fetch" : "Fetch · Get updates from the remote")
             Button { workspace.updateFromUpstream() } label: {
                 Image(systemName: "arrow.down.to.line").frame(width: 14)
             }
             .buttonStyle(StudioButton(kind: .quiet, keepsEnabledAppearance: workspace.isUpdatingIndex && canUpdateWhenIdle))
             .accessibilityLabel("Update Project")
-            .accessibilityValue(behind > 0 ? "Входящих коммитов: \(behind)" : "")
+            .accessibilityValue(behind > 0 ? "Incoming commits: \(behind)" : "")
             .disabled(!canUpdate)
-            .workbenchHint(behind > 0 ? "Update Project · Применить входящие коммиты: \(behind)"
-                           : "Update Project · Нет полученных коммитов для обновления",
+            .workbenchHint(behind > 0 ? "Update Project · Apply incoming commits: \(behind)"
+                           : "Update Project · No incoming commits",
                            shortcut: GitKeymap.update)
             Button {
                 if runningPush { workspace.cancelNetworkOperation(.push) }
@@ -470,10 +470,10 @@ struct RepositoryView<ProjectTabs: View>: View {
                     }
             }
             .buttonStyle(StudioButton(keepsEnabledAppearance: workspace.isUpdatingIndex && canPushWhenIdle))
-            .accessibilityLabel(runningPush ? "Отменить Push" : "Push")
-            .accessibilityValue(!runningPush && ahead > 0 ? "Коммитов к отправке: \(ahead)" : "")
+            .accessibilityLabel(runningPush ? "Cancel Push" : "Push")
+            .accessibilityValue(!runningPush && ahead > 0 ? "Outgoing commits: \(ahead)" : "")
             .disabled(runningPush ? !workspace.canCancel(.push) : !canPush)
-            .workbenchHint(runningPush ? "Отменить Push" : (ahead > 0 ? "Push · Коммитов к отправке: \(ahead)" : "Push"),
+            .workbenchHint(runningPush ? "Cancel Push" : (ahead > 0 ? "Push · Outgoing commits: \(ahead)" : "Push"),
                            shortcut: runningPush ? nil : GitKeymap.push)
         }
         .font(.system(size: 11, weight: .medium))
@@ -486,11 +486,11 @@ struct RepositoryView<ProjectTabs: View>: View {
         let conflicts = workspace.unstaged.contains(where: { $0.unstaged == .conflicted })
         return HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(Palette.yellow)
-            Text(conflicts ? "Разрешите конфликты и добавьте файлы в индекс" : "\(operation.name) в процессе")
+            Text(conflicts ? "Resolve conflicts and stage the files" : "\(operation.name) in progress")
                 .font(.system(size: 11, weight: .semibold)).lineLimit(1)
             Spacer()
             if workspace.commitMode == .selectedFiles {
-                Button("Git-индекс") {
+                Button("Git Index") {
                     handle(.commit)
                     workspace.setCommitMode(.index)
                 }
@@ -501,9 +501,9 @@ struct RepositoryView<ProjectTabs: View>: View {
                 .buttonStyle(StudioButton())
                 .disabled(workspace.activity != nil || conflicts)
             Button("Abort…") {
-                confirmation = Confirmation(title: "Отменить \(operation.name)?",
-                    message: "Git попытается вернуть рабочую копию в состояние до операции. Исправления конфликтов будут потеряны.",
-                    button: "Отменить операцию", destructive: true) {
+                confirmation = Confirmation(title: "Cancel \(operation.name)?",
+                    message: "Git will try to restore the working tree to its state before the operation. Conflict resolutions will be lost.",
+                    button: "Cancel Operation", destructive: true) {
                     workspace.finish(operation, abort: true)
                 }
             }
@@ -591,19 +591,19 @@ struct RepositoryView<ProjectTabs: View>: View {
     private var changesPane: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(workspace.commitMode == .index ? "Git-индекс" : "Commit")
+                Text(workspace.commitMode == .index ? "Git Index" : "Commit")
                     .font(.system(size: 12, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Menu {
-                    Picker("Режим коммита", selection: Binding(
+                    Picker("Commit mode", selection: Binding(
                         get: { workspace.commitMode }, set: workspace.setCommitMode
                     )) {
-                        Text("Выбранные файлы").tag(CommitMode.selectedFiles)
-                        Text("Git-индекс").tag(CommitMode.index)
+                        Text("Selected Files").tag(CommitMode.selectedFiles)
+                        Text("Git Index").tag(CommitMode.index)
                     }
                 } label: {
-                    Label("Режим коммита", systemImage: "ellipsis")
+                    Label("Commit mode", systemImage: "ellipsis")
                         .labelStyle(.iconOnly)
                         .font(.system(size: 13, weight: .medium))
                         .frame(width: 24, height: 24)
@@ -611,8 +611,8 @@ struct RepositoryView<ProjectTabs: View>: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .accessibilityLabel("Режим коммита")
-                .workbenchHint("Режим коммита")
+                .accessibilityLabel("Commit mode")
+                .workbenchHint("Commit mode")
                 .disabled(workspace.activity != nil)
             }
             .padding(.horizontal, WorkbenchLayout.panelInset)
@@ -643,7 +643,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                 .focusable()
                 .focusEffectDisabled()
                 .focused($changesFocused)
-                .accessibilityLabel("Файлы рабочей копии")
+                .accessibilityLabel("Working tree files")
                 .onChange(of: workingReveal) { _, id in
                     guard let id else { return }
                     proxy.scrollTo(id)
@@ -674,7 +674,7 @@ struct RepositoryView<ProjectTabs: View>: View {
             }
             .overlay {
                 if workspace.hasWorkingStatus && first.isEmpty && second.isEmpty {
-                    Text("Рабочая копия чистая")
+                    Text("Working tree clean")
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
                         .allowsHitTesting(false)
@@ -682,7 +682,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                     DeferredVisibility(isPending: true) { showProgress in
                         if showProgress {
                             ProgressView().controlSize(.small)
-                                .accessibilityLabel("Читаем изменения")
+                                .accessibilityLabel("Loading changes")
                         }
                     }
                 }
@@ -706,20 +706,20 @@ struct RepositoryView<ProjectTabs: View>: View {
                     Button(workspace.amend ? "Amend" : "Commit") { workspace.commit() }
                         .buttonStyle(StudioButton(kind: .primary, keepsEnabledAppearance: workspace.isUpdatingIndex && workspace.canCommitWhenIdle))
                         .keyboardShortcut(GitKeymap.createCommit)
-                        .workbenchHint(workspace.amend ? "Исправить последний коммит" : "Создать коммит",
+                        .workbenchHint(workspace.amend ? "Amend Last Commit" : "Create Commit",
                                        shortcut: GitKeymap.createCommit)
                         .disabled(!workspace.canCommit)
                     Button("Commit and Push…") { workspace.commit(pushAfter: true) }
                         .buttonStyle(StudioButton(keepsEnabledAppearance: workspace.isUpdatingIndex &&
                                                   workspace.canCommitWhenIdle && workspace.status?.branch != nil))
                         .disabled(!workspace.canCommit || workspace.status?.branch == nil)
-                        .workbenchHint("Создать коммит и открыть Push", shortcut: GitKeymap.commitAndPush)
+                        .workbenchHint("Create a commit and open the push preview", shortcut: GitKeymap.commitAndPush)
                     Spacer(minLength: 0)
                     DeferredVisibility(isPending: workspace.isUpdatingIndex) { showProgress in
                         ZStack {
                             if showProgress {
                                 ProgressView().controlSize(.mini)
-                                    .accessibilityLabel("Обновляем индекс")
+                                    .accessibilityLabel("Updating index")
                             }
                         }
                         .frame(width: 14, height: 24)
@@ -749,7 +749,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(WorkbenchPlainButton())
-                .accessibilityLabel(expanded ? "Свернуть \(title)" : "Раскрыть \(title)")
+                .accessibilityLabel(expanded ? "Collapse \(title)" : "Expand \(title)")
                 if case .working = context {
                     inclusionGroupCheckbox(files, label: title)
                 } else {
@@ -767,7 +767,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(WorkbenchPlainButton())
-                .accessibilityValue(expanded ? "Развёрнуто" : "Свёрнуто")
+                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             }
             .padding(.trailing, WorkbenchLayout.panelInset / 2)
             if expanded {
@@ -791,11 +791,11 @@ struct RepositoryView<ProjectTabs: View>: View {
     }
 
     private func inclusionAction(_ included: Bool) -> String {
-        included ? "Исключить из коммита" : "Включить в коммит"
+        included ? "Exclude from Commit" : "Include in Commit"
     }
 
     private func indexCheckbox(_ files: [GitFile], indexed: Bool, label: String) -> some View {
-        let action = indexed ? "Убрать из индекса" : "Добавить в индекс"
+        let action = indexed ? "Unstage" : "Stage"
         return FileCheckbox(state: indexed ? .on : .off, label: "\(action) · \(label)",
                             enabled: workspace.activity == nil || workspace.isUpdatingIndex) { value in
             if value != indexed && workspace.activity == nil { workspace.stage(files, undo: !value) }
@@ -863,7 +863,7 @@ struct RepositoryView<ProjectTabs: View>: View {
             Button("Show History") { workspace.showFileHistory(file) }
             if context.isWorkingFile, file.unstaged != .deleted,
                file.staged != .deleted || file.unstaged != nil {
-                Button("Редактировать файл…") { editFile(file.path) }
+                Button("Edit File…") { editFile(file.path) }
                     .disabled(workspace.activity != nil)
                 Button("Delete", systemImage: "trash", role: .destructive) {
                     changesFocused = true
@@ -878,13 +878,13 @@ struct RepositoryView<ProjectTabs: View>: View {
                 Button(inclusionAction(included)) { workspace.setIncluded([file], included: !included) }
                     .disabled(file.unstaged == .conflicted || workspace.activity != nil)
             } else if let indexed {
-                Button(indexed ? "Убрать из индекса" : "Добавить в индекс") {
+                Button(indexed ? "Unstage" : "Stage") {
                     workspace.stage([file], undo: indexed)
                 }
                 .disabled(workspace.activity != nil)
             }
-            Button("Скопировать путь") { workspace.copy(file.path) }
-            Button("Показать в Finder") {
+            Button("Copy Path") { workspace.copy(file.path) }
+            Button("Show in Finder") {
                 if let root = workspace.git?.root {
                     NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent(file.path)])
                 }
@@ -908,14 +908,14 @@ struct RepositoryView<ProjectTabs: View>: View {
                          focusRequest: diffFocusRequest == handledDiffFocus ? 0 : diffFocusRequest,
                          onFocus: { handledDiffFocus = $0 })
             } else if workspace.mode == .changes && workspace.hasWorkingStatus && workspace.status?.files.isEmpty == true {
-                Button("Открыть Git Log") { handle(.log) }
+                Button("Open Git Log") { handle(.log) }
                     .buttonStyle(StudioButton())
-                    .workbenchHint("Открыть Git Log", shortcut: GitKeymap.log)
+                    .workbenchHint("Open Git Log", shortcut: GitKeymap.log)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if workspace.isDetailLoading || !workspace.hasWorkingStatus {
                 Color.clear.accessibilityHidden(true)
             } else {
-                Text("Выберите файл")
+                Text("Select a file")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -935,7 +935,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                         DeferredVisibility(isPending: workspace.isDetailLoading) { showProgress in
                             if showProgress {
                                 ProgressView().controlSize(.mini)
-                                    .accessibilityLabel("Загрузка коммита")
+                                    .accessibilityLabel("Loading commit")
                             }
                         }
                         .padding(.trailing, WorkbenchLayout.panelInset)
@@ -963,9 +963,9 @@ struct RepositoryView<ProjectTabs: View>: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         } else if detail?.files.isEmpty == true {
-                            Text("Файлы не изменены").font(.system(size: 11)).foregroundStyle(Palette.muted)
+                            Text("No changed files").font(.system(size: 11)).foregroundStyle(Palette.muted)
                         } else if detail == nil && workspace.selection == nil && !workspace.entries.isEmpty {
-                            Text("Выберите коммит").font(.system(size: 11)).foregroundStyle(Palette.muted)
+                            Text("Select a commit").font(.system(size: 11)).foregroundStyle(Palette.muted)
                         }
                     }
                 }
@@ -1000,8 +1000,8 @@ struct RepositoryView<ProjectTabs: View>: View {
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
                     .buttonStyle(WorkbenchPlainButton())
                     .foregroundStyle(Palette.accent)
-                    .workbenchHint("Скопировать SHA")
-                    .accessibilityLabel("Скопировать SHA \(detail.commit.shortHash)")
+                    .workbenchHint("Copy SHA")
+                    .accessibilityLabel("Copy SHA \(detail.commit.shortHash)")
             }
             .foregroundStyle(Palette.muted)
             if !detail.email.isEmpty {
@@ -1010,7 +1010,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .contextMenu {
-                        Button("Скопировать email") { workspace.copy(detail.email) }
+                        Button("Copy Email") { workspace.copy(detail.email) }
                     }
             }
         }
@@ -1022,13 +1022,13 @@ struct RepositoryView<ProjectTabs: View>: View {
     private func comparisonPane(_ ref: GitRef) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Сравнение веток")
+                Text("Branch Comparison")
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Button { workspace.closeComparison() } label: { Image(systemName: "xmark") }
                     .buttonStyle(StudioButton(kind: .quiet))
-                    .accessibilityLabel("Закрыть сравнение")
-                    .workbenchHint("Закрыть сравнение")
+                    .accessibilityLabel("Close Comparison")
+                    .workbenchHint("Close Comparison")
             }.padding(.horizontal, 12).frame(height: 42)
             StudioRule()
             VStack(alignment: .leading, spacing: 8) {
@@ -1041,19 +1041,19 @@ struct RepositoryView<ProjectTabs: View>: View {
                 .lineLimit(1)
                 .foregroundStyle(Palette.accent)
                 .help("\(workspace.branch) → \(ref.name)")
-                .accessibilityLabel("Из \(workspace.branch) в \(ref.name)")
+                .accessibilityLabel("\(workspace.branch) → \(ref.name)")
                 if !workspace.comparedFiles.isEmpty {
-                    Text("Файлы · \(workspace.comparedFiles.count)")
+                    Text("Files · \(workspace.comparedFiles.count)")
                         .font(.system(size: 11, weight: .semibold))
                 }
             }.padding(12)
             if let error = workspace.detailError {
-                EmptyPanel(icon: "exclamationmark.circle", title: "Сравнение недоступно", subtitle: error)
+                EmptyPanel(icon: "exclamationmark.circle", title: "Comparison unavailable", subtitle: error)
             } else if workspace.comparedFiles.isEmpty {
                 if workspace.activity != nil {
-                    loadingBody("Сравниваем ветки")
+                    loadingBody("Comparing branches")
                 } else {
-                    EmptyPanel(icon: "equal", title: "Различий нет")
+                    EmptyPanel(icon: "equal", title: "No differences")
                 }
             } else {
                 ScrollView {
@@ -1112,46 +1112,46 @@ struct RepositoryView<ProjectTabs: View>: View {
         let ready = mutable && workspace.status?.isUnborn == false && workspace.operation == nil
         let byIndex = workspace.commitMode == .index
         return [
-            GitAction(title: "Commit", detail: "Перейти к сообщению коммита", icon: "square.and.pencil",
+            GitAction(title: "Commit", detail: "Focus Commit Message", icon: "square.and.pencil",
                       shortcut: GitKeymap.commit) { handle(.commit) },
-            GitAction(title: "Commit and Push…", detail: "Коммит и отправка", icon: "arrow.up",
+            GitAction(title: "Commit and Push…", detail: "Commit and Push", icon: "arrow.up",
                       shortcut: GitKeymap.commitAndPush, enabled: mutable) { handle(.commitAndPush) },
-            GitAction(title: "Push…", detail: "Отправить коммиты", icon: "arrow.up",
+            GitAction(title: "Push…", detail: "Push Commits", icon: "arrow.up",
                       shortcut: GitKeymap.push, enabled: canPush) { preparePush() },
-            GitAction(title: "Fetch", detail: "Получить удалённые ссылки", icon: "tray.and.arrow.down",
+            GitAction(title: "Fetch", detail: "Fetch remote refs", icon: "tray.and.arrow.down",
                       enabled: mutable) { workspace.fetch() },
-            GitAction(title: "Update Project", detail: "Применить уже полученные коммиты к текущей ветке", icon: "arrow.down.to.line",
+            GitAction(title: "Update Project", detail: "Apply fetched commits to the current branch", icon: "arrow.down.to.line",
                       shortcut: GitKeymap.update, enabled: canUpdate) { handle(.update) },
-            GitAction(title: "Refresh File Status", detail: "Обновить список изменённых файлов", icon: "arrow.clockwise",
+            GitAction(title: "Refresh File Status", detail: "Refresh Changed Files", icon: "arrow.clockwise",
                       shortcut: KeyboardShortcut("r"), enabled: mutable) { workspace.refresh(userInitiated: true) },
-            GitAction(title: "Branches", detail: "Ветки, теги и действия Checkout, Compare, Merge, Rebase", icon: "arrow.triangle.branch") {
+            GitAction(title: "Branches", detail: "Branches, tags, and checkout, compare, merge, and rebase actions", icon: "arrow.triangle.branch") {
                 sheet = .branches
             },
-            GitAction(title: "New Branch…", detail: "Создать ветку от HEAD", icon: "plus", enabled: ready) { sheet = .branch(nil) },
-            GitAction(title: "Git Log", detail: "Открыть или скрыть историю коммитов", icon: "clock.arrow.circlepath",
+            GitAction(title: "New Branch…", detail: "Create Branch from HEAD", icon: "plus", enabled: ready) { sheet = .branch(nil) },
+            GitAction(title: "Git Log", detail: "Toggle Git Log", icon: "clock.arrow.circlepath",
                       shortcut: GitKeymap.log) { handle(.log) },
-            GitAction(title: "Terminal", detail: "Показать или скрыть терминал проекта", icon: "terminal",
+            GitAction(title: "Terminal", detail: "Toggle the project terminal", icon: "terminal",
                       shortcut: GitKeymap.terminal) { handle(.terminal) },
-            GitAction(title: "Project", detail: "Показать или скрыть дерево файлов", icon: "folder",
+            GitAction(title: "Project", detail: "Toggle the project file tree", icon: "folder",
                       shortcut: GitKeymap.projectFiles) { handle(.projectFiles) },
-            GitAction(title: "Show History", detail: "История выбранного файла", icon: "clock",
+            GitAction(title: "Show History", detail: "History of the selected file", icon: "clock",
                       enabled: current != nil) { if let current { workspace.showFileHistory(current.file) } },
-            GitAction(title: "Show Diff", detail: "Перейти к сравнению выбранного файла", icon: "rectangle.split.2x1",
+            GitAction(title: "Show Diff", detail: "Focus the selected file's diff", icon: "rectangle.split.2x1",
                       shortcut: GitKeymap.showDiff, enabled: current != nil) { handle(.diff) },
             GitAction(title: byIndex ? "Stage" : "Toggle Inclusion in Commit",
-                      detail: byIndex ? "Добавить выбранный файл в индекс" : "Изменить отметку выбранного файла",
+                      detail: byIndex ? "Stage the selected file" : "Toggle the selected file",
                       icon: "checkmark.square", shortcut: GitKeymap.stage,
                       enabled: mutable && current.map {
                           $0.context.isWorkingFile && $0.context != .staged && $0.file.unstaged != .conflicted
                       } == true) { handle(.stage) },
-            GitAction(title: "Rollback…", detail: "Отменить неиндексированные изменения файла", icon: "arrow.uturn.backward",
+            GitAction(title: "Rollback…", detail: "Roll back unstaged file changes", icon: "arrow.uturn.backward",
                       shortcut: GitKeymap.rollback,
                       enabled: mutable && current.map {
                           $0.context.isWorkingFile && $0.context != .staged && allowsRollback($0.file)
                       } == true) {
                 handle(.rollback)
             },
-            GitAction(title: "Keyboard Shortcuts", detail: "Справка по горячим клавишам", icon: "keyboard") { sheet = .keymap },
+            GitAction(title: "Keyboard Shortcuts", detail: "Keyboard Shortcuts", icon: "keyboard") { sheet = .keymap },
         ]
     }
 
@@ -1159,39 +1159,39 @@ struct RepositoryView<ProjectTabs: View>: View {
         let able = workspace.activity == nil && workspace.operation == nil
         let target = workspace.status?.branch
         let canIntegrate = able && !ref.isCurrent && target != nil && workspace.status?.isUnborn == false
-        var actions = [GitAction(title: "Show in Log", detail: "Отфильтровать историю по ветке",
+        var actions = [GitAction(title: "Show in Log", detail: "Filter History by Branch",
                                  icon: "clock.arrow.circlepath") { workspace.browse(ref) }]
         if ref.kind != .tag, !ref.isCurrent {
-            actions.append(GitAction(title: "Checkout", detail: "Переключить рабочую копию", icon: "arrow.turn.up.right",
+            actions.append(GitAction(title: "Checkout", detail: "Switch the working tree", icon: "arrow.turn.up.right",
                                      enabled: able) { workspace.checkout(ref) })
         }
-        actions.append(GitAction(title: "New Branch from Selected…", detail: "Создать ветку от «\(ref.name)»", icon: "plus",
+        actions.append(GitAction(title: "New Branch from Selected…", detail: "Create Branch from “\(ref.name)”", icon: "plus",
                                  enabled: able) { sheet = .branch(ref) })
         if !ref.isCurrent {
-            actions.append(GitAction(title: "Compare with Current", detail: "Сравнить снимки двух веток",
+            actions.append(GitAction(title: "Compare with Current", detail: "Compare snapshots of the two branches",
                                      icon: "arrow.left.and.right",
                                      enabled: workspace.activity == nil && workspace.status?.isUnborn == false) {
                 workspace.compare(ref)
             })
         }
         if let target, !ref.isCurrent {
-            actions.append(GitAction(title: "Merge into Current…", detail: "Слить «\(ref.name)» в «\(target)»",
+            actions.append(GitAction(title: "Merge into Current…", detail: "Merge “\(ref.name)” into “\(target)”",
                                      icon: "point.3.connected.trianglepath.dotted", enabled: canIntegrate) {
                 confirmIntegration(ref, operation: .merge, target: target)
             })
-            actions.append(GitAction(title: "Rebase Current onto Selected…", detail: "Перенести «\(target)» на «\(ref.name)»",
+            actions.append(GitAction(title: "Rebase Current onto Selected…", detail: "Rebase “\(target)” onto “\(ref.name)”",
                                      icon: "arrow.turn.up.right", enabled: canIntegrate) {
                 confirmIntegration(ref, operation: .rebase, target: target)
             })
         }
         if ref.kind == .local {
-            actions.append(GitAction(title: "Rename…", detail: "Переименовать локальную ветку", icon: "pencil",
+            actions.append(GitAction(title: "Rename…", detail: "Rename Local Branch", icon: "pencil",
                                      enabled: able) { sheet = .rename(ref) })
             if !ref.isCurrent {
-                actions.append(GitAction(title: "Delete…", detail: "Удалить слитую локальную ветку", icon: "trash",
+                actions.append(GitAction(title: "Delete…", detail: "Delete Merged Local Branch", icon: "trash",
                                          enabled: able) {
-                    confirmation = Confirmation(title: "Удалить ветку «\(ref.name)»?",
-                        message: "Git проверит, что ветка слита.", button: "Удалить ветку", destructive: true) {
+                    confirmation = Confirmation(title: "Delete branch “\(ref.name)”?",
+                        message: "Git will check that the branch has been merged.", button: "Delete Branch", destructive: true) {
                         workspace.deleteBranch(ref)
                     }
                 })
@@ -1199,19 +1199,19 @@ struct RepositoryView<ProjectTabs: View>: View {
         }
         let favorite = workspace.favoriteRefs.contains(ref.id)
         actions.append(GitAction(title: favorite ? "Remove from Favorites" : "Add to Favorites",
-                                 detail: "Избранные ветки в Git Log", icon: favorite ? "star.slash" : "star") {
+                                 detail: "Favorite branches in Git Log", icon: favorite ? "star.slash" : "star") {
             workspace.toggleFavorite(ref)
         })
-        actions.append(GitAction(title: "Copy SHA", detail: "Скопировать хеш вершины ветки",
+        actions.append(GitAction(title: "Copy SHA", detail: "Copy Branch Tip Hash",
                                  icon: "document.on.document") { workspace.copy(ref.hash) })
         return actions
     }
 
     private func confirmIntegration(_ ref: GitRef, operation: GitOperation, target: String) {
-        let title = operation == .merge ? "Слить «\(ref.name)» в «\(target)»?" :
-            "Перенести «\(target)» на «\(ref.name)»?"
-        let message = operation == .merge ? "При расхождении Git создаст merge-коммит." :
-            "Rebase изменит SHA перенесённых локальных коммитов."
+        let title = operation == .merge ? "Merge “\(ref.name)” into “\(target)”?" :
+            "Rebase “\(target)” onto “\(ref.name)”?"
+        let message = operation == .merge ? "Git will create a merge commit if the branches diverged." :
+            "Rebase changes the hashes of the local commits it reapplies."
         confirmation = Confirmation(title: title, message: message, button: operation.name) {
             workspace.integrate(ref, using: operation, into: target)
         }
@@ -1224,14 +1224,14 @@ struct RepositoryView<ProjectTabs: View>: View {
         if !entry.isMerge {
             actions += [
                 HistoryAction(title: "Cherry-pick…", systemImage: "plus.circle") {
-                    confirmation = Confirmation(title: "Перенести коммит в «\(branch)»?",
+                    confirmation = Confirmation(title: "Cherry-pick the commit onto “\(branch)”?",
                         message: entry.subject, button: "Cherry-pick") {
                         workspace.applyCommit(entry.id, operation: .cherryPick, into: branch)
                     }
                 },
                 HistoryAction(title: "Revert Commit…", systemImage: "arrow.uturn.backward") {
-                    confirmation = Confirmation(title: "Отменить изменения этого коммита в «\(branch)»?",
-                        message: "Git создаст новый коммит с обратными изменениями.\n\(entry.subject)", button: "Revert Commit") {
+                    confirmation = Confirmation(title: "Revert this commit on “\(branch)”?",
+                        message: "Git will create a new commit that reverses these changes.\n\(entry.subject)", button: "Revert Commit") {
                         workspace.applyCommit(entry.id, operation: .revert, into: branch)
                     }
                 },
@@ -1346,8 +1346,8 @@ struct RepositoryView<ProjectTabs: View>: View {
     }
 
     private func confirmRollback(_ file: GitFile) {
-        confirmation = Confirmation(title: "Отменить изменения в «\(file.name)»?",
-            message: "Рабочая версия файла будет заменена версией из индекса.",
+        confirmation = Confirmation(title: "Roll back changes to “\(file.name)”?",
+            message: "The working copy of the file will be replaced by the staged version.",
             button: "Rollback", destructive: true) {
             workspace.rollback(file)
         }
@@ -1416,7 +1416,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                 sheet = .push(destination, remotes)
             } catch is CancellationError {
             } catch {
-                workspace.report("Не удалось прочитать список remote", error)
+                workspace.report("Couldn't read remotes", error)
             }
         }
     }
@@ -1534,7 +1534,7 @@ private struct RefGroup<Content: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(WorkbenchPlainButton())
-            .accessibilityValue(expanded ? "Развёрнуто" : "Свёрнуто")
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             if expanded { content }
         }
     }
@@ -1543,14 +1543,14 @@ private struct RefGroup<Content: View>: View {
 private extension GitChange {
     var label: String {
         switch self {
-        case .modified: "Изменён"
-        case .added: "Добавлен"
-        case .deleted: "Удалён"
-        case .renamed: "Переименован"
-        case .copied: "Скопирован"
-        case .typeChanged: "Изменён тип файла"
-        case .untracked: "Новый файл"
-        case .conflicted: "Конфликт"
+        case .modified: "Modified"
+        case .added: "Added"
+        case .deleted: "Deleted"
+        case .renamed: "Renamed"
+        case .copied: "Copied"
+        case .typeChanged: "File type changed"
+        case .untracked: "New file"
+        case .conflicted: "Conflict"
         }
     }
 }

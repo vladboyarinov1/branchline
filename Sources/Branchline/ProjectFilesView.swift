@@ -309,8 +309,8 @@ struct ProjectFilesView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(WorkbenchIconButton())
-                .accessibilityLabel("Обновить файлы проекта")
-                .workbenchHint("Обновить файлы проекта")
+                .accessibilityLabel("Refresh Project Files")
+                .workbenchHint("Refresh Project Files")
             }
             .padding(.horizontal, WorkbenchLayout.panelInset)
             .frame(height: WorkbenchLayout.panelHeaderHeight)
@@ -330,7 +330,7 @@ struct ProjectFilesView: View {
                         ForEach(model.rows) { row in
                             fileRow(row)
                             if case .failed(let reason) = model.listings[row.entry.path] {
-                                Text("Папка недоступна")
+                                Text("Folder unavailable")
                                     .font(.system(size: 11))
                                     .foregroundStyle(Palette.muted)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -361,12 +361,12 @@ struct ProjectFilesView: View {
                 }
             }
         case .loaded:
-            Text("Папка пуста")
+            Text("Empty folder")
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let reason):
-            EmptyPanel(icon: "exclamationmark.circle", title: "Папка недоступна", subtitle: reason)
+            EmptyPanel(icon: "exclamationmark.circle", title: "Folder unavailable", subtitle: reason)
         case .loading, nil:
             Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityHidden(true)
         }
@@ -416,15 +416,15 @@ struct ProjectFilesView: View {
         .workbenchRowBackground(selected: selected)
         .accessibilityLabel(entry.name)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityValue(isFolder ? (isExpanded ? "Папка развёрнута" : "Папка свёрнута") : "")
+        .accessibilityValue(isFolder ? (isExpanded ? "Folder expanded" : "Folder collapsed") : "")
         .help(entry.path)
         .contextMenu {
             if entry.kind == .file {
-                Button("Редактировать файл…") { onEdit(entry.path) }
-                Button("Открыть во внешнем приложении") { open(entry) }
+                Button("Edit File…") { onEdit(entry.path) }
+                Button("Open in External App") { open(entry) }
             }
-            Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            Button("Скопировать путь") {
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            Button("Copy Path") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(url.path, forType: .string)
             }

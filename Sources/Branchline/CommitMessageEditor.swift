@@ -108,7 +108,7 @@ private struct NativeMessageEditor: NSViewRepresentable {
     }
 
     private final class MessageView: NSTextView {
-        private static let prompt = "Сообщение коммита"
+        private static let prompt = "Commit message"
         private var pendingFocus: (() -> Void)?
         private var showingPlaceholder = true
         var focusChanged: ((Bool) -> Void)?

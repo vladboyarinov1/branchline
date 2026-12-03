@@ -163,8 +163,8 @@ enum WorktreeFileError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unsupported: "Редактировать можно текстовые файлы размером до 512 КиБ."
-        case .changed: "Файл изменился на диске. Откройте его заново перед сохранением."
+        case .unsupported: "You can edit text files up to 512 KiB."
+        case .changed: "The file changed on disk. Reopen it before saving."
         }
     }
 }
@@ -235,10 +235,10 @@ struct TrashedWorktreeFile: Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .missingLocation: "Файл перемещён в Корзину. macOS не вернула его расположение для отмены."
-            case .missingItem: "Исходный файл больше недоступен в Корзине."
-            case .occupied: "На прежнем месте уже есть файл. Переместите его и повторите отмену."
-            case .unsavedChanges: "Дождитесь окончания сохранения файла перед удалением."
+            case .missingLocation: "The file was moved to the Trash, but macOS did not return its location for Undo."
+            case .missingItem: "The original file is no longer in the Trash."
+            case .occupied: "A file already exists at the original location. Move it and try again."
+            case .unsavedChanges: "Wait for the file to finish saving before deleting it."
             }
         }
     }

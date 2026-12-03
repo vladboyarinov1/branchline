@@ -150,19 +150,19 @@ enum GitError: LocalizedError {
         case .command(let message): message
         case .outputLimit(let bytes):
             if bytes == Git.patchLimit {
-                "Размер diff превышает 1 МБ. Предпросмотр этого файла пропущен."
+                "The diff exceeds 1 MiB and cannot be previewed."
             } else {
-                "Ответ Git превышает лимит \(bytes / 1_048_576) МБ. Сузьте выборку и повторите."
+                "Git output exceeds the \(bytes / 1_048_576) MiB limit. Narrow the selection and try again."
             }
-        case .notWorkingTree: "Выберите папку внутри рабочего дерева Git."
-        case .invalidResponse: "Не удалось прочитать ответ Git."
-        case .invalidBranch: "Для этой операции нужно выбрать локальную ветку."
-        case .noUpstream: "У этой ветки ещё нет удалённой ветки для отправки."
-        case .missingFetchedUpstream: "Не найдена отслеживаемая ветка. Проверьте её настройки и выполните Fetch."
-        case .destinationChanged: "Текущая ветка или назначение изменились. Проверьте параметры и повторите действие."
-        case .dirtyWorktree: "Сначала сделайте коммит или выполните git stash в терминале."
-        case .operationInProgress: "Сначала завершите текущую Git-операцию."
-        case .operationChanged: "Состояние Git изменилось. Обновите репозиторий и повторите действие."
+        case .notWorkingTree: "Choose a folder inside a Git working tree."
+        case .invalidResponse: "Couldn't read Git output."
+        case .invalidBranch: "Select a local branch for this operation."
+        case .noUpstream: "This branch has no push destination yet."
+        case .missingFetchedUpstream: "No upstream branch was found. Check your branch configuration and fetch again."
+        case .destinationChanged: "The current branch or push target changed. Review the destination and try again."
+        case .dirtyWorktree: "Commit your changes or run git stash in the terminal first."
+        case .operationInProgress: "Finish the current Git operation first."
+        case .operationChanged: "The repository changed. Refresh and try again."
         }
     }
 }
@@ -517,7 +517,7 @@ struct Git: Sendable {
 
     func commit(_ message: String, amend: Bool = false) async throws {
         guard !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw GitError.command("Введите сообщение коммита.")
+            throw GitError.command("Enter a commit message.")
         }
         var arguments = ["commit", "--file=-"]
         if amend { arguments.append("--amend") }
@@ -526,9 +526,9 @@ struct Git: Sendable {
 
     func commit(_ message: String, amend: Bool, files: [GitFile]) async throws {
         guard !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw GitError.command("Введите сообщение коммита.")
+            throw GitError.command("Enter a commit message.")
         }
-        guard amend || !files.isEmpty else { throw GitError.command("Выберите файлы для коммита.") }
+        guard amend || !files.isEmpty else { throw GitError.command("Select files to commit.") }
         try Task.checkCancellation()
         // Finish the commit and index publication even if the caller stops waiting.
         try await Task.detached(priority: .userInitiated) {
@@ -546,7 +546,7 @@ struct Git: Sendable {
         let index = try GitIndexTransaction(directory: directory)
         let snapshot = try await status()
         guard !snapshot.files.contains(where: { $0.unstaged == .conflicted }) else {
-            throw GitError.command("Разрешите конфликты в индексе перед коммитом выбранных файлов.")
+            throw GitError.command("Resolve index conflicts before committing selected files.")
         }
 
         if !paths.isEmpty {
@@ -581,7 +581,7 @@ struct Git: Sendable {
         guard selected.allSatisfy({ path in
             !path.utf8.contains(0) && path.split(separator: "/", omittingEmptySubsequences: false)
                 .allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
-        }) else { throw GitError.command("Выберите отдельные файлы для коммита.") }
+        }) else { throw GitError.command("Select individual files to commit.") }
 
         func ancestors(of path: String) -> [String] {
             var result: [String] = []
@@ -597,7 +597,7 @@ struct Git: Sendable {
         let selectedAncestors = Set(selected.flatMap(ancestors(of:)))
         for path in files.lazy.flatMap({ [$0.path] + [$0.originalPath].compactMap { $0 } }) where !selected.contains(path) {
             if selectedAncestors.contains(path) || ancestors(of: path).contains(where: selected.contains) {
-                throw GitError.command("Путь «\(path)» связан с выбранным изменением. Включите его в коммит или снимите выбор со связанных путей.")
+                throw GitError.command("“\(path)” is linked to a selected change. Include it in the commit or deselect the linked paths.")
             }
         }
         return selected.sorted().filter { path in
@@ -820,7 +820,7 @@ struct Git: Sendable {
     private static func commandError(_ output: GitOutput, command: String) -> GitError {
         let error = output.error.trimmingCharacters(in: .whitespacesAndNewlines)
         let stdout = output.string.trimmingCharacters(in: .whitespacesAndNewlines)
-        let fallback = stdout.isEmpty ? "Команда git \(command) завершилась с кодом \(output.status)." : stdout
+        let fallback = stdout.isEmpty ? "git \(command) exited with code \(output.status)." : stdout
         return .command(error.isEmpty ? fallback : error)
     }
 }
@@ -831,7 +831,7 @@ private struct GitScratchDirectory {
     init() throws {
         let template = FileManager.default.temporaryDirectory.appendingPathComponent("branchline-git-XXXXXX").path
         var path = Array(template.utf8CString)
-        guard mkdtemp(&path) != nil else { throw GitError.command("Не удалось подготовить временную папку для Git.") }
+        guard mkdtemp(&path) != nil else { throw GitError.command("Couldn't create a temporary folder for Git.") }
         url = URL(fileURLWithPath: path.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }, isDirectory: true)
     }
 
@@ -850,8 +850,8 @@ private final class GitIndexTransaction {
         let lockFile = URL(fileURLWithPath: liveIndex.path + ".lock")
         let descriptor = open(lockFile.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o666)
         guard descriptor >= 0 else {
-            if errno == EEXIST { throw GitError.command("Индекс занят другой операцией Git. Повторите после её завершения.") }
-            throw GitError.command("Не удалось заблокировать индекс Git.")
+            if errno == EEXIST { throw GitError.command("Another Git operation has locked the index. Try again when it finishes.") }
+            throw GitError.command("Couldn't lock the Git index.")
         }
         let scratch = liveIndex.deletingLastPathComponent().appendingPathComponent("branchline-index-" + UUID().uuidString)
         do {
@@ -873,7 +873,7 @@ private final class GitIndexTransaction {
     func install() throws {
         guard rename(scratchIndex.path, liveIndex.path) == 0 else {
             retainScratchIndex = true
-            throw GitError.command("Коммит создан, но обновить индекс не удалось. Новый индекс сохранён в «\(scratchIndex.path)».")
+            throw GitError.command("The commit was created, but the index could not be updated. The new index was saved to “\(scratchIndex.path)”.")
         }
     }
 
@@ -930,7 +930,7 @@ private final class GitProcess: @unchecked Sendable {
     private func execute(_ arguments: [String], in root: URL, limit: Int, readOnly: Bool, input: Data?,
                          defaultEditor: Bool, indexFile: URL?) throws -> GitOutput {
         guard let executable = Self.executables.first(where: FileManager.default.isExecutableFile(atPath:)) else {
-            throw GitError.command("Git не найден. Установите Command Line Tools или Git через Homebrew.")
+            throw GitError.command("Git was not found. Install Command Line Tools or Git through Homebrew.")
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -1040,7 +1040,7 @@ private final class GitProcess: @unchecked Sendable {
         let template = FileManager.default.temporaryDirectory.appendingPathComponent("branchline-input-XXXXXX").path
         var characters = Array(template.utf8CString)
         let fileDescriptor = mkstemp(&characters)
-        guard fileDescriptor >= 0 else { throw GitError.command("Не удалось подготовить данные для Git.") }
+        guard fileDescriptor >= 0 else { throw GitError.command("Couldn't prepare input for Git.") }
         _ = unlink(&characters)
         let handle = FileHandle(fileDescriptor: fileDescriptor, closeOnDealloc: true)
         try handle.write(contentsOf: input)

@@ -47,7 +47,7 @@ struct NPMRunControl: View {
                 .fixedSize()
                 .frame(height: WorkbenchLayout.controlHeight)
                 .padding(.leading, 9)
-                .accessibilityLabel("npm-скрипт")
+                .accessibilityLabel("npm script")
                 .accessibilityValue(selected)
                 Button {
                     workspace.runNPMScript(selected)
@@ -60,7 +60,7 @@ struct NPMRunControl: View {
                 }
                 .buttonStyle(WorkbenchPlainButton())
                 .workbenchRowBackground(radius: 6)
-                .accessibilityLabel("Запустить npm: \(selected)")
+                .accessibilityLabel("Run npm script: \(selected)")
                 .workbenchHint("npm run \(selected)")
                 .disabled(workspace.terminalDock?.isRunningScript == true || workspace.activity != nil)
             }

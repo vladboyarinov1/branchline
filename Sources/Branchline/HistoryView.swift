@@ -88,7 +88,7 @@ struct HistoryView: View {
 
     private func toolbar(width: CGFloat) -> some View {
         let compact = width < 460
-        let scoped = title != "Все ветки"
+        let scoped = title != "All Branches"
         let showsScope = scoped && !compact && fileFilter == nil
 
         return HStack(spacing: 8) {
@@ -107,7 +107,7 @@ struct HistoryView: View {
                     .truncationMode(.middle)
                     .frame(maxWidth: 150, alignment: .leading)
                     .help(title)
-                    .accessibilityLabel("История \(title)")
+                    .accessibilityLabel("History for \(title)")
                 Spacer(minLength: 0)
             }
 
@@ -125,7 +125,7 @@ struct HistoryView: View {
     }
 
     private func branchPaneControl(action: @escaping () -> Void) -> some View {
-        let label = branchesVisible ? "Скрыть ветки" : "Показать ветки"
+        let label = branchesVisible ? "Hide Branches" : "Show Branches"
         return Button(action: action) {
             Image(systemName: "sidebar.left")
                 .font(.system(size: 13, weight: .medium))
@@ -153,8 +153,8 @@ struct HistoryView: View {
         }
         .buttonStyle(StudioButton(kind: .quiet))
         .background(Palette.selection, in: RoundedRectangle(cornerRadius: 5))
-        .workbenchHint("Снять фильтр по файлу \(path)")
-        .accessibilityLabel("Снять фильтр по файлу")
+        .workbenchHint("Clear file filter for \(path)")
+        .accessibilityLabel("Clear File Filter")
         .accessibilityValue(path)
     }
 
@@ -171,19 +171,19 @@ struct HistoryView: View {
             }
             .buttonStyle(WorkbenchPlainButton())
             .keyboardShortcut("f", modifiers: .command)
-            .workbenchHint("Поиск коммитов", shortcut: GitKeymap.focusCommitSearch)
-            .accessibilityLabel("Перейти к поиску коммитов")
+            .workbenchHint("Search Commits", shortcut: GitKeymap.focusCommitSearch)
+            .accessibilityLabel("Focus commit search")
 
             TextField(
-                "Поиск коммитов", text: $search,
-                prompt: Text(scopeInPrompt ? "Поиск в \(title)" : "Сообщение или хеш")
+                "Search Commits", text: $search,
+                prompt: Text(scopeInPrompt ? "Search in \(title)" : "Message or hash")
                     .foregroundStyle(Palette.text.opacity(0.76))
             )
             .textFieldStyle(.plain)
             .font(.system(size: 12))
             .foregroundStyle(Palette.text)
-            .help("Поиск по сообщению или хешу · \(title)")
-            .accessibilityLabel("Поиск коммитов по сообщению или хешу")
+            .help("Search by message or hash · \(title)")
+            .accessibilityLabel("Search commits by message or hash")
             .accessibilityHint(title)
             .focused($searchFocused)
             .onExitCommand {
@@ -203,8 +203,8 @@ struct HistoryView: View {
                             .frame(width: 20, height: 20)
                     }
                     .buttonStyle(WorkbenchPlainButton())
-                    .workbenchHint("Очистить поиск")
-                    .accessibilityLabel("Очистить поиск")
+                    .workbenchHint("Clear Search")
+                    .accessibilityLabel("Clear Search")
                 }
             }
             .frame(width: 20, height: 20)
@@ -233,7 +233,7 @@ struct HistoryView: View {
                         .frame(width: 15)
                         .accessibilityHidden(true)
                 } else {
-                    Text(author.isEmpty ? "Автор" : author).lineLimit(1)
+                    Text(author.isEmpty ? "Author" : author).lineLimit(1)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 8, weight: .semibold))
                         .accessibilityHidden(true)
@@ -248,9 +248,9 @@ struct HistoryView: View {
                 RoundedRectangle(cornerRadius: 5).fill(Palette.selection)
             }
         }
-        .workbenchHint(author.isEmpty ? "Фильтр по автору" : "Фильтр по автору · \(author)")
-        .accessibilityLabel("Фильтр по автору")
-        .accessibilityValue(author.isEmpty ? "Все авторы" : author)
+        .workbenchHint(author.isEmpty ? "Filter by author" : "Filter by author · \(author)")
+        .accessibilityLabel("Filter by author")
+        .accessibilityValue(author.isEmpty ? "All Authors" : author)
         .popover(isPresented: $showAuthorFilter) { authorPopover }
     }
 
@@ -262,15 +262,15 @@ struct HistoryView: View {
 
         return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 6) {
-                TextField("Фильтр по автору", text: $authorDraft,
-                          prompt: Text("Имя или email").foregroundStyle(Palette.muted))
+                TextField("Filter by author", text: $authorDraft,
+                          prompt: Text("Name or email").foregroundStyle(Palette.muted))
                     .textFieldStyle(.roundedBorder)
                     .focused($authorFocused)
                     .onSubmit { applyAuthor(authorDraft) }
-                Button("Применить") { applyAuthor(authorDraft) }
+                Button("Apply") { applyAuthor(authorDraft) }
                     .buttonStyle(StudioButton(kind: .primary))
             }
-            authorOption("Все авторы", value: "")
+            authorOption("All Authors", value: "")
             ForEach(Array(suggestions), id: \.self) { name in
                 authorOption(name, value: name)
             }
@@ -318,25 +318,25 @@ struct HistoryView: View {
         VStack(spacing: 8) {
             if isWaiting {
                 if loadingIndicatorVisible {
-                    ProgressView().controlSize(.small).accessibilityLabel("Загрузка истории")
+                    ProgressView().controlSize(.small).accessibilityLabel("Loading history")
                 }
             } else if let loadError {
-                Text("Не удалось загрузить историю")
+                Text("Couldn't load history")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Palette.text)
                     .help(loadError)
                     .accessibilityHint(loadError)
                 if let retryLoad {
-                    Button("Повторить", action: retryLoad)
+                    Button("Retry", action: retryLoad)
                         .buttonStyle(.link)
                         .tint(Palette.accent)
                 }
             } else {
-                Text(requestedScope.filtered ? "Коммиты не найдены" : "В истории пока нет коммитов")
+                Text(requestedScope.filtered ? "No commits found" : "No commits yet")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Palette.text)
                 if requestedScope.filtered {
-                    Button("Сбросить фильтры") {
+                    Button("Clear Filters") {
                         search = ""
                         applyAuthor("")
                         if fileFilter != nil { clearFileFilter?() }
@@ -356,10 +356,10 @@ struct HistoryView: View {
                 .padding(6)
                 .background(Palette.panel, in: RoundedRectangle(cornerRadius: 5))
                 .padding(4)
-                .accessibilityLabel("Загрузка истории")
+                .accessibilityLabel("Loading history")
                 .allowsHitTesting(false)
         } else if !entries.isEmpty, !isWaiting, let pageError {
-            Button("Повторить загрузку коммитов") { loadMore(true) }
+            Button("Retry loading commits") { loadMore(true) }
                 .font(.system(size: 11, weight: .medium))
                 .buttonStyle(StudioButton())
                 .help(pageError)
@@ -419,14 +419,14 @@ private struct HistoryRow: View, Equatable {
     var columns: HistoryColumns
     var selected: Bool
 
-    private static let locale = Locale(identifier: "ru_RU")
+    private static let locale = Locale(identifier: "en_US")
     private static let date = Date.FormatStyle(locale: locale).day().month(.abbreviated)
     private static let dateWithYear = date.year(.twoDigits)
     private static let time = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale)
     private static let timestamp = Date.FormatStyle(date: .long, time: .shortened, locale: locale)
     private static let refFont = NSFont.systemFont(ofSize: 9.5, weight: .medium)
 
-    private var subject: String { entry.subject.isEmpty ? "Без сообщения" : entry.subject }
+    private var subject: String { entry.subject.isEmpty ? "No message" : entry.subject }
 
     var body: some View {
         HStack(spacing: HistoryColumns.spacing) {
@@ -462,8 +462,8 @@ private struct HistoryRow: View, Equatable {
 
     private var dateText: String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(entry.date) { return "Сегодня \(entry.date.formatted(Self.time))" }
-        if calendar.isDateInYesterday(entry.date) { return "Вчера \(entry.date.formatted(Self.time))" }
+        if calendar.isDateInToday(entry.date) { return "Today \(entry.date.formatted(Self.time))" }
+        if calendar.isDateInYesterday(entry.date) { return "Yesterday" }
         let sameYear = calendar.isDate(entry.date, equalTo: .now, toGranularity: .year)
         return entry.date.formatted(sameYear ? Self.date : Self.dateWithYear)
     }
@@ -474,15 +474,15 @@ private struct HistoryRow: View, Equatable {
     }
 
     var accessibilitySummary: String {
-        var parts = [subject, entry.author, entry.date.formatted(Self.timestamp), "Хеш \(entry.id)"]
+        var parts = [subject, entry.author, entry.date.formatted(Self.timestamp), "Hash \(entry.id)"]
         parts.append(contentsOf: entry.refs + syncStatus)
         return parts.joined(separator: ", ")
     }
 
     private var syncStatus: [String] {
         switch entry.syncDirection {
-        case .outgoing: ["Локальный коммит к отправке"]
-        case .incoming: ["Входящий коммит удалённой ветки"]
+        case .outgoing: ["Local commit to push"]
+        case .incoming: ["Incoming commit from upstream"]
         case nil: []
         }
     }
@@ -772,7 +772,7 @@ private struct ReusableHistoryTable: NSViewRepresentable {
         table.allowsMultipleSelection = false
         table.allowsEmptySelection = true
         table.columnAutoresizingStyle = .noColumnAutoresizing
-        table.setAccessibilityLabel("История коммитов")
+        table.setAccessibilityLabel("Commit history")
         let column = NSTableColumn(identifier: Coordinator.cellID)
         column.minWidth = 20
         column.maxWidth = CGFloat.greatestFiniteMagnitude
@@ -964,9 +964,9 @@ private struct ReusableHistoryTable: NSViewRepresentable {
             let entry = source.entries[index]
             let menu = NSMenu()
             if let showDiff = source.showDiff {
-                menu.addItem(HistoryMenuItem("Показать diff", icon: "rectangle.split.2x1") { showDiff(entry) })
+                menu.addItem(HistoryMenuItem("Show Diff", icon: "rectangle.split.2x1") { showDiff(entry) })
             }
-            menu.addItem(HistoryMenuItem("Копировать хеш коммита", icon: "doc.on.doc") {
+            menu.addItem(HistoryMenuItem("Copy Commit Hash", icon: "doc.on.doc") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(entry.id, forType: .string)
             })

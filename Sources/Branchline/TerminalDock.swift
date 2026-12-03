@@ -122,7 +122,7 @@ final class TerminalSession: Identifiable, LocalProcessTerminalViewDelegate {
         terminal.caretViewTracksFocus = true
         terminal.setAccessibilityElement(true)
         terminal.setAccessibilityRole(.textArea)
-        terminal.setAccessibilityLabel("Терминал \(title)")
+        terminal.setAccessibilityLabel("Terminal \(title)")
         terminal.processDelegate = self
 
         var environment = ProcessInfo.processInfo.environment
@@ -151,15 +151,15 @@ final class TerminalSession: Identifiable, LocalProcessTerminalViewDelegate {
         self.exitCode = exitCode
         running = false
         if let exitCode, exitCode != 0 {
-            status = "Код выхода \(exitCode)"
+            status = "Exit code \(exitCode)"
         } else {
-            status = "Сеанс завершён"
+            status = "Session ended"
         }
     }
 
     func processFailedToStart(source: TerminalView, error: LocalProcessError) {
         running = false
-        status = isScript ? "Не удалось запустить npm-скрипт" : "Не удалось запустить оболочку"
+        status = isScript ? "Couldn't run npm script" : "Couldn't start shell"
     }
 
     func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
@@ -222,8 +222,8 @@ struct TerminalDockView: View {
                         .frame(width: 26, height: 26)
                 }
                 .buttonStyle(WorkbenchIconButton())
-                .accessibilityLabel("Скрыть терминал")
-                .workbenchHint("Скрыть терминал", shortcut: GitKeymap.terminal)
+                .accessibilityLabel("Hide Terminal")
+                .workbenchHint("Hide Terminal", shortcut: GitKeymap.terminal)
             }
             .padding(.horizontal, 5)
             .frame(height: 34)
@@ -257,7 +257,7 @@ struct TerminalDockView: View {
                 }
                 .buttonStyle(WorkbenchPlainButton())
                 .accessibilityLabel(session.title)
-                .accessibilityValue(session.status ?? "Активен")
+                .accessibilityValue(session.status ?? "Active")
                 .accessibilityAddTraits(active ? .isSelected : [])
 
                 Button {
@@ -269,8 +269,8 @@ struct TerminalDockView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(WorkbenchIconButton())
-                .accessibilityLabel("Закрыть сеанс \(session.title)")
-                .workbenchHint("Закрыть сеанс")
+                .accessibilityLabel("Close session \(session.title)")
+                .workbenchHint("Close Session")
             }
             .workbenchRowBackground(selected: active, radius: 5)
         }
@@ -283,8 +283,8 @@ struct TerminalDockView: View {
                 .frame(width: 26, height: 26)
         }
         .buttonStyle(WorkbenchIconButton())
-        .accessibilityLabel("Новый сеанс терминала")
-        .workbenchHint("Новый сеанс терминала")
+        .accessibilityLabel("New Terminal Session")
+        .workbenchHint("New Terminal Session")
     }
 }
 

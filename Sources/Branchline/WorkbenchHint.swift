@@ -110,7 +110,7 @@ private struct WorkbenchHintModifier: ViewModifier {
                 }
 
             if let shortcut = hint.shortcut {
-                tracked.accessibilityHint("Сочетание клавиш \(shortcut)")
+                tracked.accessibilityHint("Keyboard shortcut \(shortcut)")
             } else {
                 tracked
             }

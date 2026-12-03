@@ -27,7 +27,7 @@ struct WorkbenchDockDivider: NSViewRepresentable {
             super.init(frame: .zero)
             setAccessibilityElement(true)
             setAccessibilityRole(.splitter)
-            setAccessibilityHelp("Перетащите разделитель или используйте стрелки вверх и вниз.")
+            setAccessibilityHelp("Drag the divider or use the up and down arrow keys.")
         }
 
         @available(*, unavailable)

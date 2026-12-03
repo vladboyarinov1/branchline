@@ -14,7 +14,7 @@ extension GitTracking {
     var isEmpty: Bool { ahead == 0 && behind == 0 }
 
     var accessibilitySummary: String {
-        [ahead > 0 ? "К отправке: \(ahead)" : nil, behind > 0 ? "Входящих: \(behind)" : nil]
+        [ahead > 0 ? "Outgoing: \(ahead)" : nil, behind > 0 ? "Incoming: \(behind)" : nil]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }
@@ -66,7 +66,7 @@ struct GitActionPicker: View {
             }
             .padding(8)
             if visible.isEmpty {
-                EmptyPanel(icon: "magnifyingglass", title: "Нет подходящих команд")
+                EmptyPanel(icon: "magnifyingglass", title: "No matching actions")
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -124,15 +124,15 @@ struct GitBranchPicker: View {
         let chosen = candidates.first { $0.id == selection }
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                GitPickerSearch(prompt: "Найти ветку или тег", query: $query, move: move) { apply(chosen) }
+                GitPickerSearch(prompt: "Find a branch or tag", query: $query, move: move) { apply(chosen) }
                 Button(action: create) { Label("New Branch…", systemImage: "plus") }
                     .buttonStyle(StudioButton())
                     .disabled(!canCreate)
-                    .workbenchHint("Создать ветку от HEAD")
+                    .workbenchHint("Create Branch from HEAD")
                 DismissGitPicker()
             }
             if candidates.isEmpty {
-                EmptyPanel(icon: "arrow.triangle.branch", title: refs.isEmpty ? "Нет веток и тегов" : "Ветки и теги не найдены")
+                EmptyPanel(icon: "arrow.triangle.branch", title: refs.isEmpty ? "No branches or tags" : "No branches or tags found")
             } else {
                 HStack(spacing: 8) {
                     ScrollViewReader { proxy in
@@ -188,7 +188,7 @@ struct GitBranchPicker: View {
                         .lineLimit(1)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(ref.name)
-                        .accessibilityValue([ref.isCurrent ? "Текущая ветка" : "", ref.tracking.accessibilitySummary]
+                        .accessibilityValue([ref.isCurrent ? "Current branch" : "", ref.tracking.accessibilitySummary]
                             .filter { !$0.isEmpty }.joined(separator: ", "))
                         .help(ref.name)
                         .tag(ref.id)
@@ -277,8 +277,8 @@ private struct GitPickerSearch: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(WorkbenchPlainButton())
-                .accessibilityLabel("Очистить поиск")
-                .workbenchHint("Очистить поиск")
+                .accessibilityLabel("Clear Search")
+                .workbenchHint("Clear Search")
             }
         }
         .font(.system(size: 13))
@@ -300,7 +300,7 @@ private struct DismissGitPicker: View {
         }
         .buttonStyle(StudioButton(kind: .quiet))
         .keyboardShortcut(.cancelAction)
-        .accessibilityLabel("Закрыть")
-        .workbenchHint("Закрыть · Esc")
+        .accessibilityLabel("Close")
+        .workbenchHint("Close · Esc")
     }
 }

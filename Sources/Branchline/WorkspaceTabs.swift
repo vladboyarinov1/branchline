@@ -38,8 +38,8 @@ final class WorkspaceTabs {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "Открыть"
-        panel.message = "Выберите одну или несколько папок Git-репозиториев"
+        panel.prompt = "Open"
+        panel.message = "Choose one or more Git repository folders"
         if let root = activeID { panel.directoryURL = root.deletingLastPathComponent() }
         guard panel.runModal() == .OK else { return }
         _ = openFolders(panel.urls)
@@ -68,7 +68,7 @@ final class WorkspaceTabs {
             }
             if let last { try await self.show(last) }
             if !failures.isEmpty {
-                self.notice = GitNotice(title: "Некоторые папки не открылись", message: failures.joined(separator: "\n\n"))
+                self.notice = GitNotice(title: "Some folders couldn't be opened", message: failures.joined(separator: "\n\n"))
             }
         }
         return true
@@ -145,7 +145,7 @@ final class WorkspaceTabs {
     }
 
     private func reportUnsaved(_ editor: InlineFileBuffer, in tab: Tab) {
-        notice = GitNotice(title: "Не удалось сохранить файл",
+        notice = GitNotice(title: "Couldn't save file",
                            message: "\(tab.name)/\(editor.path)\n\(editor.error ?? "")")
     }
 
@@ -161,10 +161,10 @@ final class WorkspaceTabs {
         }
         if let terminal = tab.loaded?.terminalDock, terminal.hasRunningSessions {
             let alert = NSAlert()
-            alert.messageText = "Закрыть проект «\(tab.name)»?"
-            alert.informativeText = "Сеансы терминала и запущенные в них команды завершатся."
-            alert.addButton(withTitle: "Отмена").keyEquivalent = "\u{1b}"
-            alert.addButton(withTitle: "Закрыть проект").hasDestructiveAction = true
+            alert.messageText = "Close project “\(tab.name)”?"
+            alert.informativeText = "Terminal sessions and any running commands will end."
+            alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+            alert.addButton(withTitle: "Close Project").hasDestructiveAction = true
             guard alert.runModal() == .alertSecondButtonReturn else { return }
         }
         tab.loaded?.terminalDock?.stopAll()
@@ -237,7 +237,7 @@ final class WorkspaceTabs {
             do { try await action() }
             catch is CancellationError {}
             catch { if !Task.isCancelled {
-                notice = GitNotice(title: "Не удалось открыть репозиторий", message: error.localizedDescription)
+                notice = GitNotice(title: "Couldn't open repository", message: error.localizedDescription)
             } }
         }
     }

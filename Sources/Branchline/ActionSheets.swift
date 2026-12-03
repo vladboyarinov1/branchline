@@ -35,7 +35,7 @@ struct NameSheet: View {
                     .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(focused ? Palette.focusBorder : Palette.stroke) }
                     .focused($focused)
             }
-            if showCheckout { Toggle("Переключиться на новую ветку", isOn: $checkout) }
+            if showCheckout { Toggle("Switch to the new branch", isOn: $checkout) }
             GitSheetButtons(title: submit, enabled: canSubmit) {
                 dismiss()
                 action(name, checkout)
@@ -71,9 +71,9 @@ struct PushSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            GitSheetHeading(title: "Отправить коммиты", icon: "arrow.up")
+            GitSheetHeading(title: "Push Commits", icon: "arrow.up")
             if upstream == nil, remotes.count > 1 {
-                Picker("Удалённый репозиторий", selection: Binding(
+                Picker("Remote", selection: Binding(
                     get: { remote ?? "" },
                     set: { selectedRemote = $0; result = nil }
                 )) {
@@ -89,13 +89,13 @@ struct PushSheet: View {
                 } else {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        note("Читаем список коммитов")
+                        note("Loading commits")
                     }
                 }
             } else {
-                note("Добавьте удалённый репозиторий в настройках Git.")
+                note("Add a Git remote before pushing.")
             }
-            GitSheetButtons(title: "Отправить", enabled: preview?.canPush == true) {
+            GitSheetButtons(title: "Push", enabled: preview?.canPush == true) {
                 guard let preview else { return }
                 dismiss()
                 action(preview)
@@ -130,15 +130,15 @@ struct PushSheet: View {
         .font(.system(size: 12, weight: .medium, design: .monospaced))
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Из ветки \(branch) в \(target)")
+        .accessibilityLabel("\(branch) → \(target)")
     }
 
     @ViewBuilder private func commitList(_ preview: GitPushPreview) -> some View {
         if preview.commits.isEmpty {
-            note(preview.upstream == nil ? "Будет опубликована ветка." : "Коммитов к отправке нет.")
+            note(preview.upstream == nil ? "This branch will be published." : "No commits to push.")
         } else {
             let count = "\(preview.commits.count)\(preview.hasMore ? "+" : "")"
-            Text("Коммиты · \(count)")
+            Text("Commits · \(count)")
                 .font(.system(size: 12, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             ViewThatFits(in: .vertical) {
@@ -150,12 +150,12 @@ struct PushSheet: View {
         }
         if preview.requiresUpdate {
             if preview.upstream == nil {
-                note("Одноимённая ветка на сервере содержит другие коммиты. Сначала настройте её отслеживание и обновите локальную ветку.")
+                note("A branch with this name already exists on the remote. Set it as the upstream and update your local branch first.")
             } else {
-                note("В удалённой ветке есть изменения. Выполните Fetch и Update Project перед отправкой.")
+                note("The remote branch has new commits. Fetch and update your branch before pushing.")
             }
         } else if preview.destinationHead == nil && !preview.commits.isEmpty {
-            note("Список рассчитан по последним полученным данным с сервера.")
+            note("Based on the last fetch.")
         }
     }
 
@@ -166,7 +166,7 @@ struct PushSheet: View {
                     Text(commit.shortHash)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(Palette.muted)
-                    Text(commit.subject.isEmpty ? "Без сообщения" : commit.subject)
+                    Text(commit.subject.isEmpty ? "No message" : commit.subject)
                         .font(.system(size: 12))
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -202,7 +202,7 @@ struct ResetSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            GitSheetHeading(title: "Сбросить ветку к коммиту", icon: "arrow.counterclockwise")
+            GitSheetHeading(title: "Reset Branch to Commit", icon: "arrow.counterclockwise")
             VStack(alignment: .leading, spacing: 5) {
                 Text("\(branch) → \(hash)")
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
@@ -214,12 +214,12 @@ struct ResetSheet: View {
             }
             .textSelection(.enabled)
 
-            Picker("Режим сброса", selection: $mode) {
+            Picker("Reset mode", selection: $mode) {
                 ForEach(GitResetMode.allCases) { Text($0.rawValue.capitalized).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .accessibilityLabel("Режим сброса")
+            .accessibilityLabel("Reset mode")
             .onChange(of: mode) { _, _ in confirmsHardReset = false }
 
             Text(explanation)
@@ -228,10 +228,10 @@ struct ResetSheet: View {
                 .frame(minHeight: 47, alignment: .topLeading)
                 .fixedSize(horizontal: false, vertical: true)
             if mode == .hard {
-                Toggle("Удалить незакоммиченные изменения", isOn: $confirmsHardReset)
+                Toggle("Discard uncommitted changes", isOn: $confirmsHardReset)
                     .font(.system(size: 12))
             }
-            GitSheetButtons(title: mode == .hard ? "Сбросить (Hard)" : "Сбросить",
+            GitSheetButtons(title: mode == .hard ? "Hard Reset" : "Reset",
                             enabled: mode != .hard || confirmsHardReset, destructive: mode == .hard) {
                 dismiss()
                 action(mode)
@@ -245,10 +245,10 @@ struct ResetSheet: View {
 
     private var explanation: String {
         switch mode {
-        case .soft: "Перенесёт ветку к выбранному коммиту. Файлы и индекс сохранятся, поэтому изменения из снятых коммитов обычно останутся в индексе."
-        case .mixed: "Перенесёт ветку и индекс к выбранному коммиту. Файлы сохранятся, а их изменения станут неиндексированными."
-        case .hard: "Приведёт файлы и индекс к выбранному коммиту. Удалит незакоммиченные правки и может затронуть мешающие неотслеживаемые файлы."
-        case .keep: "Сохранит локальные правки и вернёт остальные файлы к выбранному коммиту. При пересечении изменений Git остановит сброс."
+        case .soft: "Moves the branch to the selected commit and keeps your files and index. Changes from removed commits typically remain staged."
+        case .mixed: "Moves the branch and index to the selected commit. File changes are kept as unstaged changes."
+        case .hard: "Resets files and the index to the selected commit. Discards uncommitted changes and may remove untracked files that are in the way."
+        case .keep: "Keeps local edits and resets other files to the selected commit. Git stops if the changes overlap."
         }
     }
 }
@@ -274,7 +274,7 @@ private struct GitSheetButtons: View {
     var body: some View {
         HStack(spacing: 8) {
             Spacer()
-            Button("Отмена", role: .cancel) { dismiss() }
+            Button("Cancel", role: .cancel) { dismiss() }
                 .keyboardShortcut(.cancelAction)
                 .buttonStyle(StudioButton())
             if destructive {
