@@ -3,30 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#191a1f">
   <title>Branchline | Free, lightweight Git client for Mac</title>
-  <meta name="description" content="A free, open-source Git client for macOS. Review diffs, browse commit history, commit selected files, and preview pushes. A small app for the Git workflow you use in WebStorm.">
+  <meta name="description" content="Branchline is a free, open-source Git client for macOS. Review diffs, browse commit history, commit selected files, and preview pushes in one native app.">
   <link rel="canonical" href="https://vladboyarinov1.github.io/branchline/">
   <link rel="describedby" href="llms.txt">
   <link rel="icon" href="branchline-icon.png" type="image/png">
+  <link rel="preload" href="fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="site.css">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Branchline">
   <meta property="og:title" content="Branchline | Free, lightweight Git client for Mac">
-  <meta property="og:description" content="Review diffs, browse commit history, and commit and push changes in one native macOS window.">
+  <meta property="og:description" content="Review diffs, browse commit history, and preview pushes in one native macOS app.">
   <meta property="og:url" content="https://vladboyarinov1.github.io/branchline/">
   <meta property="og:image" content="https://vladboyarinov1.github.io/branchline/branchline-signalboard.png">
-  <meta property="og:image:alt" content="Branchline on macOS, showing a side-by-side diff and a commit graph">
+  <meta property="og:image:width" content="2800">
+  <meta property="og:image:height" content="1760">
+  <meta property="og:image:alt" content="Branchline for Mac showing changed files, a side-by-side diff, and a commit graph">
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
+    "@id": "https://vladboyarinov1.github.io/branchline/#app",
     "name": "Branchline",
     "url": "https://vladboyarinov1.github.io/branchline/",
-    "description": "A lightweight, open-source Git client for macOS with diffs, commit history, and push preview.",
+    "description": "A lightweight, open-source Git client for Mac. Review diffs, inspect commit history, and preview pushes.",
     "operatingSystem": "macOS 14 or later",
     "applicationCategory": "DeveloperApplication",
     "downloadUrl": "https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline.dmg",
-    "image": "https://vladboyarinov1.github.io/branchline/branchline-signalboard.png",
+    "image": "https://vladboyarinov1.github.io/branchline/branchline-icon.png",
+    "screenshot": "https://vladboyarinov1.github.io/branchline/branchline-signalboard.png",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "license": "https://github.com/vladboyarinov1/branchline/blob/main/LICENSE",
@@ -38,41 +45,32 @@
   </script>
 </head>
 <body>
-  <header class="site-header frame">
-    <div class="brand">
-      <img src="branchline-icon.png" width="36" height="36" alt="">
-      Branchline
+  <main class="landing">
+    <div class="intro">
+      <h1><img src="branchline-icon.png" alt="" width="128" height="128">Branchline</h1>
+      <p class="summary">A lightweight Git client for Mac.</p>
+      <p class="description">Review diffs, browse commit history, and see what you’re about to push.</p>
+      <a class="download" href="https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline.dmg">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3.5v11m-4-4 4 4 4-4M5 15v4a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-4"/>
+        </svg>
+        Download for macOS
+      </a>
+      <p class="requirements">macOS 14+ · Apple Silicon and Intel</p>
     </div>
-    <nav aria-label="Project links">
-      <a href="https://github.com/vladboyarinov1/branchline">GitHub</a>
-    </nav>
-  </header>
-  <main class="frame">
-    <section class="intro">
-      <h1>A lightweight Git client for Mac</h1>
-      <p>Review diffs, browse commit history, pick the files that go into a commit, and see what will be pushed. Branchline puts those tools in one native macOS window.</p>
-      <div class="actions">
-        <a class="download" href="https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline.dmg">Download for macOS</a>
-        <a class="demo" href="https://github.com/vladboyarinov1/branchline/releases/download/v1.0.21/Branchline-demo.mp4">Watch the 25-second demo</a>
-      </div>
-      <p class="requirements">Free and open source · macOS 14+ · Apple Silicon and Intel</p>
-    </section>
-    <img class="workspace" src="branchline-signalboard.png" width="2800" height="1760" fetchpriority="high" alt="Branchline showing selected files, a side-by-side TypeScript diff, and Git history on the sample Signalboard repository">
-    <div class="details">
-      <section>
-        <h2>For the Git work you do in WebStorm</h2>
-        <p>If you mostly open WebStorm to check changes and push commits, Branchline gives you that Git workflow in a standalone app. It uses your Mac’s Git configuration, hooks, and SSH or HTTPS credential helpers. Each repository tab has its own terminal.</p>
-      </section>
-      <section>
-        <h2>Install Branchline</h2>
-        <p>The universal DMG is under 10 MB. Open the DMG and drag Branchline into Applications. The GitHub build is ad-hoc signed and has no Apple notarization. macOS may ask you to approve the first launch.</p>
-        <a href="https://github.com/vladboyarinov1/branchline/blob/main/docs/installation.md">Homebrew and installation guide</a>
-      </section>
+
+    <figure class="preview">
+      <img src="branchline-signalboard-1120.webp"
+           srcset="branchline-signalboard-1120.webp 1120w, branchline-signalboard-1920.webp 1920w"
+           sizes="(max-width: 46rem) calc(100vw - 3.5rem), min(calc(100vw - 7rem), 63rem, max(34rem, calc((100svh - 23.5rem) * 1.59 - 2.5rem)))"
+           width="2800" height="1760" fetchpriority="high"
+           alt="Branchline showing selected files, a side-by-side TypeScript diff, and the commit graph in the sample Signalboard repository">
+    </figure>
+
+    <div class="project-links">
+      <a href="https://github.com/vladboyarinov1/branchline">Free and open source on GitHub</a>
+      <a href="https://github.com/vladboyarinov1/branchline/blob/main/docs/installation.md">Installation help</a>
     </div>
   </main>
-  <footer class="site-footer frame">
-    <a href="https://github.com/vladboyarinov1/branchline/blob/main/LICENSE">MIT License</a>
-    <a href="https://github.com/vladboyarinov1/branchline/issues">Feedback and bug reports</a>
-  </footer>
 </body>
 </html>
