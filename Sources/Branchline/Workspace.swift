@@ -88,7 +88,7 @@ final class Workspace {
     }
 
     var mode: WorkspaceMode = .changes
-    var historyToolVisible = true
+    private(set) var historyToolVisible = true
     var commitToolVisible = true {
         didSet {
             if let git { UserDefaults.standard.set(commitToolVisible, forKey: "commitTool:" + git.root.path) }
@@ -96,7 +96,7 @@ final class Workspace {
     }
     private(set) var favoriteRefs = Set<String>()
     var commandRequest: CommandRequest?
-    var terminalDock: TerminalDock?
+    private(set) var terminalDock: TerminalDock?
     var npmScript: String?
     private(set) var npmScripts: [String] = []
     private(set) var npmManifestRevision: UInt = 0
@@ -556,10 +556,39 @@ final class Workspace {
         if !Task.isCancelled, npmScripts != names { npmScripts = names }
     }
 
+    func toggleHistoryTool() {
+        if comparedRef != nil {
+            closeComparison()
+        } else if mode != .history {
+            terminalDock?.hide()
+            activate(.history)
+        } else if terminalDock?.visible == true {
+            terminalDock?.hide()
+            historyToolVisible = true
+        } else {
+            historyToolVisible.toggle()
+        }
+    }
+
+    func toggleTerminalTool() {
+        guard let dock = createTerminalDockIfNeeded() else { return }
+        if !dock.visible { historyToolVisible = false }
+        dock.toggle()
+    }
+
     func runNPMScript(_ name: String) {
-        guard let root = git?.root, activity == nil, npmScripts.contains(name) else { return }
-        if terminalDock == nil { terminalDock = TerminalDock(root: root) }
-        terminalDock?.runScript(name)
+        guard activity == nil, npmScripts.contains(name), let dock = createTerminalDockIfNeeded(),
+              !dock.isRunningScript else { return }
+        historyToolVisible = false
+        dock.runScript(name)
+    }
+
+    private func createTerminalDockIfNeeded() -> TerminalDock? {
+        if let terminalDock { return terminalDock }
+        guard let root = git?.root else { return nil }
+        let dock = TerminalDock(root: root)
+        terminalDock = dock
+        return dock
     }
 
     func worktreeFileDidChange() {
@@ -1093,6 +1122,7 @@ final class Workspace {
     }
 
     func closeComparison() {
+        terminalDock?.hide()
         comparedRef = nil
         comparedFiles = []
         historyToolVisible = true

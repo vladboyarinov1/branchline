@@ -131,7 +131,7 @@ final class TerminalSession: Identifiable, LocalProcessTerminalViewDelegate {
         environment["TERM_PROGRAM"] = "Branchline"
         environment["SHELL"] = shell
         environment["PWD"] = root.path
-        terminal.startProcess(executable: shell, args: script.map(NPMScripts.arguments) ?? ["-l"],
+        terminal.startProcess(executable: shell, args: script.map { NPMScripts.arguments(for: $0, in: root) } ?? ["-l"],
                               environment: environment.map { "\($0.key)=\($0.value)" },
                               currentDirectory: root.path)
     }

@@ -10,9 +10,13 @@ enum NPMScripts {
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
-    // The script name travels as an argument, including names with shell metacharacters.
-    static func arguments(for script: String) -> [String] {
-        ["-lc", "export PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\"; exec npm run -- \"$1\"", "branchline-npm", script]
+    // Load the interactive shell profile for tools such as nvm, then use the selected repository.
+    static func arguments(for script: String, in root: URL) -> [String] {
+        [
+            "-ilc",
+            "export PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\"; cd -- \"$2\" && exec npm run -- \"$1\"",
+            "branchline-npm", script, root.path,
+        ]
     }
 }
 
@@ -52,6 +56,7 @@ struct NPMRunControl: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(workspace.terminalDock?.isRunningScript == true ? Palette.disabled : Palette.green)
                         .frame(width: 28, height: WorkbenchLayout.controlHeight)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(WorkbenchPlainButton())
                 .workbenchRowBackground(radius: 6)

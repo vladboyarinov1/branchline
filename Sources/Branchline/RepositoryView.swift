@@ -1274,19 +1274,9 @@ struct RepositoryView<ProjectTabs: View>: View {
                 handle(.commit)
             }
         case .log:
-            if terminalVisible {
-                workspace.terminalDock?.hide()
-                if workspace.comparedRef != nil { workspace.closeComparison() }
-                else if workspace.mode != .history { workspace.activate(.history) }
-                else { workspace.historyToolVisible = true }
-            } else if workspace.comparedRef != nil { workspace.closeComparison() }
-            else if workspace.mode == .history { workspace.historyToolVisible.toggle() }
-            else { workspace.activate(.history) }
+            workspace.toggleHistoryTool()
         case .terminal:
-            if workspace.terminalDock == nil, let root = workspace.git?.root {
-                workspace.terminalDock = TerminalDock(root: root)
-            }
-            workspace.terminalDock?.toggle()
+            workspace.toggleTerminalTool()
         case .projectFiles:
             if projectVisible {
                 workspace.projectFiles?.visible = false

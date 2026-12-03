@@ -5,6 +5,54 @@ import XCTest
 
 final class ToolWindowLayoutTests: XCTestCase {
     @MainActor
+    func testClosingTerminalAfterGitLogLeavesBothToolsHidden() async throws {
+        _ = NSApplication.shared
+        let root = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let workspace = Workspace()
+        try await workspace.attach(Git(root: root))
+        workspace.setFront(true)
+        defer {
+            workspace.terminalDock?.stopAll()
+            workspace.setFront(false)
+        }
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1300, height: 780),
+                              styleMask: [.titled, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: RepositoryView(workspace: workspace) { Text("Dock test") })
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+
+        let steps: [(RepositoryCommand, history: Bool, terminal: Bool)] = [
+            (.log, true, false),
+            (.terminal, false, true),
+            (.terminal, false, false),
+            (.terminal, false, true),
+            (.log, true, false),
+            (.log, false, false),
+        ]
+        var terminalID: UUID?
+        for (command, history, terminal) in steps {
+            workspace.send(command)
+            for _ in 0..<50 {
+                try await Task.sleep(for: .milliseconds(5))
+                host.layoutSubtreeIfNeeded()
+                if workspace.mode == .history, workspace.historyToolVisible == history,
+                   (workspace.terminalDock?.visible == true) == terminal { break }
+            }
+            XCTAssertEqual(workspace.mode, .history)
+            XCTAssertEqual(workspace.historyToolVisible, history, "After \(command)")
+            XCTAssertEqual(workspace.terminalDock?.visible == true, terminal, "After \(command)")
+            if terminal {
+                let id = try XCTUnwrap(workspace.terminalDock?.selectedSession?.id)
+                if let terminalID { XCTAssertEqual(id, terminalID) }
+                terminalID = id
+            }
+        }
+    }
+
+    @MainActor
     func testSidebarSwitchesKeepTheEditorAtFullHeight() async throws {
         _ = NSApplication.shared
         let root = try makeRepository()
