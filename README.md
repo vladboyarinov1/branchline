@@ -32,6 +32,8 @@ Branchline uses the Git installed on your Mac, including your existing Git confi
 
 Git is available through Apple's Command Line Tools (`xcode-select --install`) or Homebrew.
 
+See the [user guide](docs/usage.md) for shortcuts and Git workflows.
+
 The download is ad-hoc signed. Since it has no Apple notarization, macOS may show a security warning on first launch. You can also build from source.
 
 ## Build from source
