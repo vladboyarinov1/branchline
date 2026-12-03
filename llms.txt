@@ -1,0 +1,16 @@
+# Branchline
+
+> A free, open-source native Git client for macOS 14 or later. Branchline shows changed files, side-by-side diffs, commit history, and outgoing commits before push. It runs on Apple Silicon and Intel and uses the Git configuration already on the Mac.
+
+## Install
+
+- [Installation guide](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/docs/installation.md): Homebrew commands, DMG installation, system requirements, and signing status.
+- [Latest GitHub release](https://github.com/vladboyarinov1/branchline/releases/latest): Release notes and download assets. The DMG is ad-hoc signed and has no Apple notarization.
+- [Download the latest DMG](https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline.dmg): Universal macOS installer from GitHub Releases.
+- [Latest release metadata](https://api.github.com/repos/vladboyarinov1/branchline/releases/latest): Version, asset URLs, and digests in JSON.
+
+## Learn more
+
+- [Source repository](https://github.com/vladboyarinov1/branchline): Swift, SwiftUI, and AppKit source, with an MIT license.
+- [User guide](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/docs/usage.md): Git workflows, keyboard shortcuts, the editor, and the terminal.
+- [MacPip listing](https://macpip.com/apps/branchline.md): Public catalog entry with screenshots on the app page.
