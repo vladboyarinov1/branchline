@@ -106,6 +106,7 @@ done
 
 plutil -lint "$script_dir/Info.plist"
 install -m 644 "$script_dir/Info.plist" "$app/Contents/Info.plist"
+install -m 644 "$package_dir/LICENSE" "$app/Contents/Resources/LICENSE.txt"
 install -m 644 "$package_dir/ThirdParty/SwiftTerm-LICENSE.txt" "$app/Contents/Resources/SwiftTerm-LICENSE.txt"
 install -m 644 "$package_dir/ThirdParty/JetBrainsMonoNL-Regular.ttf" "$app/Contents/Resources/JetBrainsMonoNL-Regular.ttf"
 install -m 644 "$package_dir/ThirdParty/JetBrainsMono-OFL.txt" "$app/Contents/Resources/JetBrainsMono-OFL.txt"

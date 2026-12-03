@@ -1,62 +1,43 @@
 # Branchline
 
-Нативный Git-клиент для macOS 14 и новее. Универсальная сборка работает на Apple Silicon и Intel.
+A native Git client for macOS. Review diffs, browse commit history, and commit and push changes from one window.
 
-Тёмное оформление и подсветка кода используют палитру Islands Dark из IDE JetBrains.
+I built Branchline for the part of coding that comes after the edits. Whether you wrote them yourself or an agent did, you can see exactly what changed, pick what goes into the commit, and check what you're about to push. The Git panels and shortcuts will feel familiar if you've used WebStorm.
 
-## Начало работы
+[**Download for macOS**](https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline.dmg) · macOS 14+ · Apple Silicon and Intel · [Русский](README.ru.md)
 
-1. Откройте образ и перетащите Branchline в «Программы». При обновлении замените прежнюю копию.
-2. Выберите одну или несколько папок с Git-репозиториями. Папки можно перетащить в окно. «Открыть демо» создаёт отдельный проект с локальным remote.
-3. В панели **Commit** выберите файл для просмотра diff. Отметьте нужные файлы в **Changes** и **Unversioned Files** и нажмите Commit. Если вы собираете коммиты через Stage и Unstage, выберите **Git-индекс** в меню панели. Push показывает ветку назначения.
+![Branchline showing changed files, a side-by-side TypeScript diff, and the commit graph for the sample Signalboard repository](docs/branchline-signalboard.png)
 
-Нужен Git из Command Line Tools (`xcode-select --install`) или Homebrew. Branchline использует настройки Git, хуки и настроенные помощники HTTPS или SSH.
+## What you can do
 
-## Знакомые сочетания macOS
+- Review a side-by-side or unified diff and select files to include in a commit.
+- Browse branches and tags, search commit history, and see which commits are ahead or behind.
+- Fetch updates, apply them to the current branch, and preview outgoing commits before pushing.
+- Keep multiple repositories open in tabs. Each project has its own terminal sessions.
+- Browse and edit text files, or run a script from the project's `package.json` with the Play button.
 
-| Клавиши | Действие |
-| --- | --- |
-| `⌘0` | Показать или скрыть панель Commit |
-| `⌘1` | Показать или скрыть дерево файлов проекта |
-| `⌘9` | Показать или скрыть Git Log |
-| `⌥F12` | Показать или скрыть терминал проекта |
-| `⌘K` | Перейти к сообщению коммита |
-| `⌘⌥K` | Commit and Push |
-| `⌘⇧K` | Push |
-| `⌘T` | Update Project (применить коммиты, полученные через Fetch) |
-| `⌘D` | Show Diff |
-| `F7`, `⇧F7` | Следующее или предыдущее изменение |
-| `⌃⇧→`, `⌃⇧←` | Следующий или предыдущий файл |
-| `⌘⌥A` | Изменить отметку выбранного файла или выполнить Stage в режиме Git-индекса |
-| `⌘⌥Z` | Rollback неиндексированных изменений с подтверждением |
-| `⌃⌥M` | Amend локального коммита |
-| `⌃V`, `⌘⇧A` | VCS Operations и Find Action |
-| `⌘F` | Поиск в Git Log |
-| `⌘O`, `⌘W` | Открыть репозитории или закрыть текущую вкладку |
-| `⌘⇧[`, `⌘⇧]` | Переключить проекты |
+Branchline uses the Git installed on your Mac, including your existing Git configuration, hooks, and SSH or HTTPS credential helpers.
 
-Функциональные клавиши могут требовать удержания `fn`. Справка по клавишам доступна в меню **Git → Keyboard Shortcuts**.
+## Get started
 
-## Работа с Git
+1. Open the DMG and drag Branchline into Applications.
+2. Open a Git repository with `⌘O`, drag a folder into the window, or use the built-in demo.
+3. Use `⌘0` for Commit, `⌘1` for Project, `⌘9` for Git Log, and `⌥F12` for Terminal.
 
-- Ветка в панели Branches открывает её историю. Кнопка текущей ветки и контекстное меню содержат Checkout, Compare with Current, создание, переименование, безопасное удаление слитой локальной ветки, Merge и Rebase.
-- Git Log поддерживает поиск по сообщению и SHA, фильтр по автору и Show History для файла с отслеживанием переименований. Контекстное меню обычного коммита позволяет сделать Cherry-pick или Revert Commit.
-- В режиме сравнения рядом перетащите центральный разделитель, чтобы изменить ширину колонок. Двойной щелчок возвращает равную ширину. Branchline запоминает положение.
-- В сборке приложения код в diff набран [JetBrains Mono NL](https://www.jetbrains.com/ru-ru/lp/mono/). Подсветка синтаксиса работает на видимых строках и отключается в меню **Вид → Подсветка синтаксиса в diff**.
-- При конфликте исправьте файл в редакторе, откройте **Git-индекс** в панели Commit, добавьте исправленные файлы и нажмите Continue. Abort показывает подтверждение.
-- В панели **Project** текстовый файл до 512 КиБ редактируется прямо справа. Изменения сохраняются после паузы в наборе. `⌘S` сохраняет сразу. В **Changes** и **Unversioned Files** редактирование и перемещение в Корзину доступны по правому клику.
-- В шапке можно выбрать скрипт из корневого `package.json` и запустить его кнопкой ▶. Вывод и код завершения появляются в терминале проекта.
-- Вкладки проектов можно менять местами перетаскиванием. Порядок вкладок, избранные ветки и черновики коммитов сохраняются локально. Каждая вкладка держит свои фильтры и выбранный файл во время работы.
-- Терминал открывается в корне текущего репозитория. «+» добавляет сессию. Скрытие панели и переключение проектов оставляют сессии открытыми до закрытия проекта или приложения.
+Git is available through Apple's Command Line Tools (`xcode-select --install`) or Homebrew. Some interface labels are currently in Russian.
 
-## Сборка из исходников
+The download is ad-hoc signed. Since it has no Apple notarization, macOS may show a security warning on first launch. You can also build from source.
 
-Для сборки нужен Xcode 27 или новее (Swift 6.4). Терминал использует [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm).
+## Build from source
+
+Requires Xcode 27 or later (Swift 6.4).
 
 ```sh
 ./Scripts/package.sh ./dist --dmg
 ```
 
-Для сборки под архитектуру текущего Mac добавьте `--arch native`. Скрипт создаёт локальный DMG с ad-hoc подписью.
+Add `--arch native` to build for the current Mac only. The terminal uses [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm). The code font is [JetBrains Mono](https://www.jetbrains.com/lp/mono/).
 
-Для локального обновления завершите Branchline, откройте новый DMG и замените копию приложения в «Программах». Открытые проекты, настройки и черновики коммитов хранятся отдельно от приложения.
+## License
+
+Created and maintained by **Vlad Boyarinov**. Branchline is available under the [MIT License](LICENSE).
