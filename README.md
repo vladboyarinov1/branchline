@@ -4,7 +4,7 @@ A lightweight native Git client for macOS. Review diffs, browse commit history, 
 
 I built Branchline for the part of coding that comes after the edits. Whether you wrote them yourself or an agent did, you can see exactly what changed, pick what goes into the commit, and check what you're about to push. The Git panels and shortcuts will feel familiar if you've used WebStorm.
 
-[**Download for macOS**](https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline.dmg) · [Watch the demo](https://github.com/vladboyarinov1/branchline/releases/download/v1.0.21/Branchline-demo.mp4) · [Русский](README.ru.md)
+[**Download for macOS**](https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline.dmg) · [Watch the demo](https://github.com/vladboyarinov1/branchline/releases/download/v1.0.21/Branchline-demo.mp4)
 
 macOS 14 or later · Apple Silicon and Intel
 
