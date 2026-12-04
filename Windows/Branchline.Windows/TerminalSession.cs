@@ -225,7 +225,12 @@ public sealed class TerminalSession : IAsyncDisposable
 
                 var startup = new StartupInfoEx
                 {
-                    Startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfoEx>() },
+                    Startup = new StartupInfo
+                    {
+                        Size = Marshal.SizeOf<StartupInfoEx>(),
+                        // Null standard handles let ConPTY supply its console handles, even if the host is redirected.
+                        Flags = Native.UseStdHandles
+                    },
                     Attributes = attributes
                 };
                 var (shell, arguments) = FindShell();
@@ -322,6 +327,7 @@ public sealed class TerminalSession : IAsyncDisposable
     private static class Native
     {
         internal const uint ExtendedStartupInfo = 0x00080000;
+        internal const uint UseStdHandles = 0x00000100;
         internal const nuint PseudoConsoleAttribute = 0x00020016;
         internal const int BrokenPipe = 109;
         internal const int NoData = 232;
