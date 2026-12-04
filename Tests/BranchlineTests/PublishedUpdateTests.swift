@@ -20,7 +20,7 @@ final class PublishedUpdateTests: XCTestCase {
             }
         }
 
-        let release = try await waitForRelease(previous: previous, expected: expected)
+        let release = try await Self.waitForRelease(previous: previous, expected: expected)
         let archive = try await ReleaseFeed.download(release)
         let files = FileManager.default
         defer { try? files.removeItem(at: archive) }
@@ -65,7 +65,7 @@ final class PublishedUpdateTests: XCTestCase {
         XCTAssertNotNil(Self.findTestApp(executable), "The new application must still be running.")
     }
 
-    private func waitForRelease(previous: String, expected: String) async throws -> ReleaseUpdate {
+    private static func waitForRelease(previous: String, expected: String) async throws -> ReleaseUpdate {
         var reason = "The release feed did not offer an update."
         for attempt in 0..<10 {
             do {
