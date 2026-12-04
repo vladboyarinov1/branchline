@@ -27,18 +27,20 @@ public partial class MainWindow
             throw new InvalidOperationException("Git Log filters and lists do not share their column and row edges.");
 
         var labels = HistoryVisuals<TextBlock>(BranchList).Where(label => label.IsVisible).ToArray();
-        var groups = labels.Where(label => label.Name == "BranchGroupLabel").ToArray();
-        var scopes = labels.Where(label => label.Name == "BranchLabel" && label.DataContext is BranchRow { Reference: null }).ToArray();
-        var refs = labels.Where(label => label.Name == "BranchLabel" && label.DataContext is BranchRow { Reference: not null }).ToArray();
-        if (scopes.Length < 2 || refs.Length < 2)
-            throw new InvalidOperationException("Git Log did not render the branch scopes and references.");
-
-        double LabelX(TextBlock label) => label.TranslatePoint(new Point(), BranchList).X;
-        var scopeOrigin = scopes[0].TranslatePoint(new Point(), BranchList);
-        var nextScopeOrigin = scopes[1].TranslatePoint(new Point(), BranchList);
-        if (!Aligned(scopeOrigin.X, nextScopeOrigin.X) || !Aligned(nextScopeOrigin.Y - scopeOrigin.Y, 24) ||
-            groups.Any(label => !Aligned(LabelX(label), scopeOrigin.X)) || refs.Any(label => !Aligned(LabelX(label), scopeOrigin.X + 14)))
-            throw new InvalidOperationException("Git Log branch rows do not share their label anchors and indent.");
+        var positions = labels.Where(label => label.Name is "BranchLabel" or "BranchGroupLabel")
+            .Select(label => (Label: label, Position: label.TranslatePoint(new Point(), BranchList)))
+            .OrderBy(row => row.Position.Y)
+            .ToArray();
+        var groups = positions.Where(row => row.Label.Name == "BranchGroupLabel").ToArray();
+        var scopes = positions.Where(row => row.Label.DataContext is BranchRow { Reference: null }).ToArray();
+        var refs = positions.Where(row => row.Label.DataContext is BranchRow { Reference: not null }).ToArray();
+        if (scopes.Length < 2 || refs.Length < 2 || groups.Length == 0 || !Aligned(scopes[0].Position.X, scopes[1].Position.X) ||
+            !Aligned(scopes[1].Position.Y - scopes[0].Position.Y, 24) || groups.Any(row => !Aligned(row.Position.X, scopes[0].Position.X)) ||
+            refs.Any(row => !Aligned(row.Position.X, scopes[0].Position.X + 14)))
+        {
+            var measured = string.Join(", ", positions.Select(row => $"{row.Label.Text}=({row.Position.X:F1}, {row.Position.Y:F1})"));
+            throw new InvalidOperationException($"Git Log branch rows do not share their label anchors and indent. Measured from the list origin: {measured}.");
+        }
     }
 
     private static IEnumerable<T> HistoryVisuals<T>(DependencyObject parent) where T : DependencyObject

@@ -193,7 +193,7 @@
                              ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </DockPanel>
                 <Grid Grid.Row="1" Background="{StaticResource Control}">
-                  <Grid.ColumnDefinitions><ColumnDefinition x:Name="DiffLeft" Width="*"/><ColumnDefinition Width="4"/><ColumnDefinition x:Name="DiffRight" Width="*"/></Grid.ColumnDefinitions>
+                  <Grid.ColumnDefinitions><ColumnDefinition x:Name="DiffLeft" Width="*"/><ColumnDefinition x:Name="DiffDivider" Width="4"/><ColumnDefinition x:Name="DiffRight" Width="*"/></Grid.ColumnDefinitions>
                   <TextBlock x:Name="BeforeLabel" Style="{StaticResource MutedText}" Text="HEAD" Margin="12,0" VerticalAlignment="Center"/>
                   <GridSplitter Grid.Column="1" x:Name="DiffSplitter" HorizontalAlignment="Stretch" Width="4" Background="{StaticResource Stroke}"
                       ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" MouseDoubleClick="ResetDiffSplit"/>
@@ -249,7 +249,7 @@
                 <TextBlock Text="Choose a Git repository or drop its folder here." Style="{StaticResource MutedText}" Margin="0,8,0,14"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                   <Button Content="Open Repository…" Click="OpenRepository" Style="{StaticResource Outlined}"/>
-                  <Button Content="Open Demo" Click="OpenDemo" Margin="5,0,0,0"/>
+                  <Button Content="Open Demo" Click="OpenDemo" Margin="8,0,0,0"/>
                 </StackPanel>
               </StackPanel>
             </Grid>
@@ -342,6 +342,20 @@
                 </ListBox.ItemTemplate>
                 <ListBox.GroupStyle>
                   <GroupStyle>
+                    <GroupStyle.ContainerStyle>
+                      <Style TargetType="GroupItem">
+                        <Setter Property="Template">
+                          <Setter.Value>
+                            <ControlTemplate TargetType="GroupItem">
+                              <StackPanel>
+                                <ContentPresenter x:Name="PART_Header"/>
+                                <ItemsPresenter x:Name="ItemsPresenter"/>
+                              </StackPanel>
+                            </ControlTemplate>
+                          </Setter.Value>
+                        </Setter>
+                      </Style>
+                    </GroupStyle.ContainerStyle>
                     <GroupStyle.HeaderTemplate>
                       <DataTemplate>
                         <Border x:Name="BranchGroupHeader" Height="24" Margin="0,8,0,0" Padding="8,0">

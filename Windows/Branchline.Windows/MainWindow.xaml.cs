@@ -574,6 +574,7 @@ public partial class MainWindow : Window
         DiffRight.MinWidth = 132;
         DiffLeft.Width = new GridLength(IsUnified ? 0 : 1, IsUnified ? GridUnitType.Pixel : GridUnitType.Star);
         DiffRight.Width = new GridLength(1, GridUnitType.Star);
+        DiffDivider.Width = new GridLength(IsUnified ? 0 : 4);
         BeforeLabel.Visibility = IsUnified ? Visibility.Collapsed : Visibility.Visible;
         DiffSplitter.Visibility = IsUnified ? Visibility.Collapsed : Visibility.Visible;
         LayoutButton.Content = IsUnified ? "Side by Side" : "Unified";
@@ -1661,6 +1662,13 @@ public partial class MainWindow : Window
     internal async Task RunSmokeAsync(string repo, string report, string? screenshot, bool large)
     {
         using var process = Process.GetCurrentProcess();
+        var layoutFailures = new List<string>();
+        void CheckLayout(string view, Action verify)
+        {
+            try { verify(); }
+            catch (InvalidOperationException failure) { layoutFailures.Add($"{view}: {failure.Message}"); }
+        }
+
         object Memory()
         {
             process.Refresh();
@@ -1707,9 +1715,9 @@ public partial class MainWindow : Window
         if (large && history.Count < 600) throw new InvalidOperationException("The long-history fixture did not paginate.");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         var historyMemory = Memory();
-        VerifyWorkbenchAlignment();
-        VerifyHistoryLayout();
         if (screenshot is not null) CaptureSmokeWindow(screenshot);
+        CheckLayout("Workbench", VerifyWorkbenchAlignment);
+        CheckLayout("Git Log", VerifyHistoryLayout);
         bool editAndUndo = false;
         bool npmScriptRan = false;
         bool terminalDockRestored = false;
@@ -1722,12 +1730,12 @@ public partial class MainWindow : Window
             Height = MinHeight;
             ReleaseUpdateButton.Visibility = Visibility.Visible;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            if (screenshot is not null) CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".compact.png"));
             if (HistoryList.ActualWidth < 175 || ChangesList.ActualHeight < 60 || DiffLeft.ActualWidth < 125 || DiffRight.ActualWidth < 125 ||
                 ReleaseUpdateButton.TranslatePoint(new Point(), Workbench).Y >= TerminalButton.TranslatePoint(new Point(), Workbench).Y)
                 throw new InvalidOperationException("The compact workbench layout is unusable.");
-            VerifyWorkbenchAlignment();
-            VerifyHistoryLayout();
-            if (screenshot is not null) CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".compact.png"));
+            CheckLayout("Compact workbench", VerifyWorkbenchAlignment);
+            CheckLayout("Compact Git Log", VerifyHistoryLayout);
             ReleaseUpdateButton.Visibility = Visibility.Collapsed;
             Width = previousWidth;
             Height = previousHeight;
@@ -1764,7 +1772,7 @@ public partial class MainWindow : Window
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 if (!ProjectPanel.IsVisible || ProjectTree.Items.Count != 1)
                     throw new InvalidOperationException("The Project tree did not share the workbench with the file editor.");
-                VerifyWorkbenchAlignment();
+                CheckLayout("Project and editor", VerifyWorkbenchAlignment);
                 CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".project-editor.png"));
                 ToggleSidebar("commit");
             }
@@ -1806,13 +1814,14 @@ public partial class MainWindow : Window
                 && view.GetVisibleScreenText().Contains("npm exited with code 0.", StringComparison.Ordinal);
             if (!terminalDockRestored)
                 throw new InvalidOperationException("The terminal did not preserve its view and dock height.");
-            VerifyWorkbenchAlignment();
+            CheckLayout("Terminal", VerifyWorkbenchAlignment);
             terminalMemory = Memory();
             if (screenshot is not null)
                 CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".terminal.png"));
             await VerifyPopupAppearanceAsync(screenshot);
             popupContrastVerified = true;
         }
+        if (layoutFailures.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, layoutFailures));
         await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new
         {
             scenario = large ? "large" : "small",
