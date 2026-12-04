@@ -215,7 +215,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding GraphWidth}"/><ColumnDefinition Width="*"/><ColumnDefinition Width="108"/><ColumnDefinition Width="94"/></Grid.ColumnDefinitions>
                         <local:CommitGraph Row="{Binding}" Height="24" Margin="0,-1" ClipToBounds="True"/>
                         <TextBlock Grid.Column="1" VerticalAlignment="Center" ToolTip="{Binding Subject}">
-                          <Run Text="{Binding Subject}"/><Run Text="{Binding Refs, StringFormat='  {0}'}" Foreground="{StaticResource Accent}"/>
+                          <Run Text="{Binding Subject, Mode=OneWay}"/><Run Text="{Binding Refs, Mode=OneWay, StringFormat='  {0}'}" Foreground="{StaticResource Accent}"/>
                         </TextBlock>
                         <TextBlock Grid.Column="2" Text="{Binding Author}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="7,0,0,0"/>
                         <TextBlock Grid.Column="3" Text="{Binding Date}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="6,0,0,0"/>
