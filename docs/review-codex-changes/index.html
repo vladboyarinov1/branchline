@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#191a1f">
-  <title>How to review Codex changes before committing on Mac | Branchline</title>
-  <meta name="description" content="Review the files Codex changed, inspect the Git diff, and choose what goes into your commit. A practical macOS workflow with a sample repository.">
+  <title>Review Claude Code, Codex, and Cursor changes on Mac | Branchline</title>
+  <meta name="description" content="Review Git diffs after Claude Code, Codex, or Cursor. Find the right worktree, check untracked files, and preview what goes out before you push.">
   <link rel="canonical" href="https://vladboyarinov1.github.io/branchline/review-codex-changes/">
   <link rel="icon" href="../branchline-icon.png" type="image/png">
   <link rel="stylesheet" href="../site.css?v=review-guide">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Branchline">
-  <meta property="og:title" content="How to review Codex changes before committing on Mac">
+  <meta property="og:title" content="Review Claude Code, Codex, and Cursor changes on Mac">
   <meta property="og:description" content="Read the diff, run your checks, and preview what you’re about to push.">
   <meta property="og:url" content="https://vladboyarinov1.github.io/branchline/review-codex-changes/">
   <meta property="og:image" content="https://vladboyarinov1.github.io/branchline/branchline-signalboard.png">
@@ -26,8 +26,8 @@
           <img src="../branchline-icon.png" alt="" width="24" height="24">
           Branchline
         </a>
-        <h1>How to review Codex changes before committing on Mac</h1>
-        <p class="guide-lead">When Codex finishes editing, open the repository in Branchline and go through the actual Git diff. You can decide what to keep, run your checks, and see what will reach the remote.</p>
+        <h1>How to review changes from a coding agent on Mac</h1>
+        <p class="guide-lead">When Claude Code, Codex, or Cursor finishes a task, use the local Git diff to decide what belongs in the commit. This works from a terminal or with Branchline open beside your agent.</p>
       </header>
 
       <figure class="guide-preview">
@@ -40,20 +40,22 @@
       </figure>
 
       <section>
-        <h2>Start with the files Codex changed</h2>
-        <p>Open the same repository or worktree that Codex used. Press <kbd>⌘0</kbd> to show Commit, then check both <strong>Changes</strong> and <strong>Unversioned Files</strong>. Click a filename to open its diff. Use <kbd>F7</kbd> to jump to the next change.</p>
+        <h2>Open the worktree the agent edited</h2>
+        <p>If you have several copies of a repository open, run <code>git rev-parse --show-toplevel</code> from the agent’s working directory. Open the folder it prints. Each Git worktree has its own files and index, so a change can be present in one folder and absent in the other.</p>
+        <p>In Branchline, press <kbd>⌘0</kbd> to show Commit, then check both <strong>Changes</strong> and <strong>Unversioned Files</strong>. Click a filename to open its diff. Use <kbd>F7</kbd> to jump to the next change.</p>
+        <p>In the terminal, start with <code>git status --short</code> to see staged, unstaged, and untracked files. Use <code>git diff</code> for unstaged tracked changes and <code>git diff --cached</code> for staged changes. Open any untracked files separately to read them.</p>
         <p>For a TypeScript change, I start with the component, then look for the test that covers the new behavior. I also look at any lockfile or config changes separately. A one-line component fix rarely needs an unrelated dependency update in the same commit.</p>
       </section>
 
       <section>
         <h2>Run your checks and choose the files to commit</h2>
         <p>Press <kbd>⌥F12</kbd> to open a terminal in the repository. Run the tests or formatter you normally use, then read the diff again if a command rewrites files. In Commit, tick the boxes next to the files that belong together.</p>
-        <p>The checkboxes select whole files. If Codex and you edited the same file and you only want some of its changes, stage those hunks with <code>git add -p</code> in the terminal, then use <strong>Git Index</strong> mode in the Commit panel.</p>
+        <p>The checkboxes select whole files. If you and the agent edited the same file and you only want some of its changes, stage those hunks with <code>git add -p</code> in the terminal, then use <strong>Git Index</strong> mode in the Commit panel. Check the staged diff once more before committing.</p>
       </section>
 
       <section>
         <h2>Check the destination before you push</h2>
-        <p>After committing, use <kbd>⌘9</kbd> to see the commit in Git Log. Open <strong>Push</strong> to review the destination branch and the list of outgoing commits. This is worth a look if you already had local commits when Codex started working.</p>
+        <p>After committing, use <kbd>⌘9</kbd> to see the commit in Git Log. Open <strong>Push</strong> to review the destination branch and outgoing commits. A push can include older local commits on the same branch. In the terminal, once the branch tracks an upstream, <code>git log --oneline @{upstream}..HEAD</code> shows local commits the tracked branch doesn’t contain. Run <code>git fetch</code> first if you need to update the remote-tracking refs.</p>
       </section>
 
       <section>
