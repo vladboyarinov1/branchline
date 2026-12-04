@@ -28,6 +28,8 @@ Branchline uses your existing Git installation, configuration, hooks, and SSH or
 
 On macOS 14 or later, open the universal DMG and drag Branchline into Applications. Git is available through Apple's Command Line Tools (`xcode-select --install`) or Homebrew.
 
+If macOS blocks the first launch, click **Done**. In **System Settings → Privacy & Security**, click **Open Anyway**, then **Open**.
+
 On Windows, install Git for Windows and the .NET 10 Desktop Runtime for your architecture. Extract the ZIP and open `Branchline.exe`.
 
 Open a repository with `⌘O` on Mac or `Ctrl+O` on Windows. You can also drag a folder into the window or click **Open Demo** to try a sample repository. Find more shortcuts in the [macOS user guide](docs/usage.md) and [Windows guide](Windows/README.md), or follow the [guide to reviewing Git changes](https://vladboyarinov1.github.io/branchline/review-changes/).

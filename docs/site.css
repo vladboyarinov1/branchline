@@ -138,8 +138,14 @@ a:focus-visible {
   font-size: .8125rem;
 }
 
+.intro .macos-first-launch {
+  max-inline-size: 16.5rem;
+  margin: .4rem auto 0;
+  text-wrap: pretty;
+}
+
 .preview {
-  inline-size: min(100%, 66rem, max(37rem, calc((100svh - 23.5rem) * 1.59)));
+  inline-size: min(100%, 66rem, max(37rem, calc((100svh - 26rem) * 1.59)));
   margin: clamp(1.15rem, 2.4svh, 2rem) 0 0;
   padding: clamp(.625rem, 1.3vw, 1.25rem);
   border-radius: 1rem;
