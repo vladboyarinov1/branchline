@@ -2,11 +2,11 @@
 
 A free, lightweight Git GUI for macOS and Windows. Review diffs, browse commit history, and commit and push changes from one window.
 
-I built Branchline for the part of coding that comes after the edits. Whether you wrote them yourself or an agent did, you can see exactly what changed, pick what goes into the commit, and check what you're about to push. The Git panels and shortcuts will feel familiar if you've used WebStorm.
+I built Branchline for the part of coding that comes after the edits. See exactly what changed, pick what goes into the commit, and check what you're about to push. The Git panels and shortcuts will feel familiar if you've used WebStorm.
 
 [**macOS**](https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline.dmg) · [**Windows x64**](https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline-Windows-x64.zip) · [**Windows ARM64**](https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline-Windows-arm64.zip)
 
-[Installation guide](docs/installation.md) · [Project website](https://vladboyarinov1.github.io/branchline/) · [Watch the demo](https://github.com/vladboyarinov1/branchline/releases/download/v1.0.21/Branchline-demo.mp4) · [Plain-text project guide](llms.txt)
+[Installation guide](docs/installation.md) · [Project website](https://vladboyarinov1.github.io/branchline/) · [Watch the demo](https://github.com/vladboyarinov1/branchline/releases/download/v1.0.21/Branchline-demo.mp4)
 
 ![Branchline showing changed files, a side-by-side TypeScript diff, and the commit graph for the sample Signalboard repository](docs/branchline-signalboard.png)
 
@@ -30,7 +30,7 @@ On macOS 14 or later, open the universal DMG and drag Branchline into Applicatio
 
 On Windows, install Git for Windows and the .NET 10 Desktop Runtime for your architecture. Extract the ZIP and open `Branchline.exe`.
 
-Open a repository with `⌘O` on Mac or `Ctrl+O` on Windows. You can also drag a folder into the window or click **Open Demo** to try a sample repository. Find more shortcuts in the [macOS user guide](docs/usage.md) and [Windows guide](Windows/README.md), or follow the [guide to reviewing changes from coding agents](https://vladboyarinov1.github.io/branchline/review-codex-changes/).
+Open a repository with `⌘O` on Mac or `Ctrl+O` on Windows. You can also drag a folder into the window or click **Open Demo** to try a sample repository. Find more shortcuts in the [macOS user guide](docs/usage.md) and [Windows guide](Windows/README.md), or follow the [guide to reviewing Git changes](https://vladboyarinov1.github.io/branchline/review-changes/).
 
 The update button above Terminal appears when a newer release is available. See the [installation guide](docs/installation.md#updates) for details.
 
