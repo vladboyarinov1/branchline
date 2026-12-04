@@ -1769,6 +1769,11 @@ public partial class MainWindow : Window
             if (screenshot is not null)
             {
                 ToggleSidebar("project");
+                if (ProjectTree.Items.GetItemAt(0) is not ProjectNode root)
+                    throw new InvalidOperationException("The Project tree did not create its root.");
+                using var projectTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                while (!root.Children.Any(child => child.Name == untracked.Path && !child.IsPlaceholder))
+                    await Task.Delay(25, projectTimeout.Token);
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 if (!ProjectPanel.IsVisible || ProjectTree.Items.Count != 1)
                     throw new InvalidOperationException("The Project tree did not share the workbench with the file editor.");

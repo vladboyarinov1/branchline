@@ -60,10 +60,13 @@ public partial class MainWindow
 
         WorkbenchAction? chosen = null;
         bool CanSelect(ListBoxItem row) => shortcutsOnly || row.IsEnabled;
+        void UpdateHint() => hint.Visibility = field.Text.Length == 0 && !field.IsKeyboardFocused
+            ? Visibility.Visible : Visibility.Collapsed;
+
         void Filter()
         {
             string[] terms = field.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            hint.Visibility = field.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateHint();
             list.Items.Clear();
             foreach (var action in actions)
             {
@@ -104,6 +107,7 @@ public partial class MainWindow
         }
 
         field.TextChanged += (_, _) => Filter();
+        field.IsKeyboardFocusedChanged += (_, _) => UpdateHint();
         dialog.ContentRendered += (_, _) => field.Focus();
         list.PreviewMouseLeftButtonUp += (_, e) =>
         {

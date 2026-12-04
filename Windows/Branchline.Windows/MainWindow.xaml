@@ -153,6 +153,15 @@
                 <TreeView x:Name="ProjectTree" Grid.Row="1" Margin="8,0,8,8" Background="Transparent" BorderThickness="0" Padding="0" PreviewMouseRightButtonDown="ProjectTreeContext"
                     VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling"
                     TreeViewItem.Expanded="ExpandProjectDirectory" SelectedItemChanged="ProjectFileSelected" AutomationProperties.Name="Project files">
+                  <TreeView.ItemContainerStyle>
+                    <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsPlaceholder}" Value="True">
+                          <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TreeView.ItemContainerStyle>
                   <TreeView.ItemTemplate>
                     <HierarchicalDataTemplate DataType="{x:Type local:ProjectNode}" ItemsSource="{Binding Children}">
                       <DockPanel Height="24">
@@ -240,7 +249,7 @@
                   <TextBlock x:Name="EditorTitle" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"
                              ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </DockPanel>
-                <TextBox x:Name="Editor" Grid.Row="1" FontFamily="{StaticResource CodeFont}" BorderThickness="0"
+                <TextBox x:Name="Editor" Grid.Row="1" FontFamily="{StaticResource CodeFont}" BorderThickness="0" Background="Transparent"
                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AcceptsReturn="True" AcceptsTab="True"
                          TextChanged="EditorChanged" AutomationProperties.Name="File editor" Padding="12,8"/>
               </Grid>
@@ -265,7 +274,7 @@
               </Grid.RowDefinitions>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="200" MinWidth="120"/><ColumnDefinition Width="6"/>
-                <ColumnDefinition Width="*" MinWidth="180"/><ColumnDefinition Width="6"/><ColumnDefinition Width="240" MinWidth="130"/>
+                <ColumnDefinition Width="*" MinWidth="180"/><ColumnDefinition Width="6"/><ColumnDefinition Width="208" MinWidth="130"/>
               </Grid.ColumnDefinitions>
               <TextBlock x:Name="HistoryTitle" Text="Git Log" FontWeight="SemiBold" VerticalAlignment="Center"/>
               <StackPanel Grid.Column="2" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -378,7 +387,7 @@
                     <Grid>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="{Binding GraphWidth}"/><ColumnDefinition Width="6*"/>
-                        <ColumnDefinition Width="2*" MaxWidth="98"/><ColumnDefinition Width="2*" MaxWidth="91"/>
+                        <ColumnDefinition Width="2*" MaxWidth="112"/><ColumnDefinition Width="94"/>
                       </Grid.ColumnDefinitions>
                       <local:CommitGraph Row="{Binding}" Height="24" Margin="0,-1" ClipToBounds="True"/>
                       <TextBlock Grid.Column="1" VerticalAlignment="Center" ToolTip="{Binding Description}">
