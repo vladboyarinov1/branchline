@@ -115,7 +115,7 @@ try {
     if ((Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash -ne $expectedAssembly) {
         throw 'The installed assembly differs from the published ZIP.'
     }
-    Write-Output "Windows $Architecture: Update offered v$ExpectedVersion, installed genuine published bytes and relaunched with the workspace restored."
+    Write-Output "Windows ${Architecture} installed the published update v$ExpectedVersion, relaunched and restored the workspace."
 }
 finally {
     Get-Process Branchline -ErrorAction SilentlyContinue |
