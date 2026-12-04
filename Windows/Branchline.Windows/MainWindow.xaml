@@ -9,25 +9,39 @@
     AllowDrop="True" Drop="DropRepository" PreviewKeyDown="OnShortcut">
   <Grid>
     <Grid.RowDefinitions>
-      <RowDefinition Height="39"/><RowDefinition Height="*"/><RowDefinition Height="26"/>
+      <RowDefinition Height="40"/><RowDefinition Height="*"/><RowDefinition Height="26"/>
     </Grid.RowDefinitions>
-    <DockPanel Margin="7,0,9,0" LastChildFill="True">
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-        <Button x:Name="BranchButton" Click="ShowBranchMenu" ToolTip="Browse or switch branches" Content="Branch" Margin="4,0"/>
-        <TextBlock x:Name="AheadText" Foreground="{StaticResource Green}" VerticalAlignment="Center"/>
-        <TextBlock x:Name="BehindText" Foreground="{StaticResource Blue}" VerticalAlignment="Center" Margin="5,0"/>
-        <Button x:Name="ScriptsButton" Click="ShowScripts" Visibility="Collapsed" ToolTip="Run npm script" AutomationProperties.Name="Run npm script" Margin="4,0">
+    <DockPanel Margin="8,0" LastChildFill="True">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+        <Button x:Name="BranchButton" Click="ShowBranchMenu" ToolTip="Browse or switch branches"
+                AutomationProperties.Name="{Binding Text, ElementName=BranchLabel}">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Path Data="M 4,6 L 4,12 M 4,9 C 8,9 10,8 10,5 M 6,4 A 2,2 0 1 1 2,4 A 2,2 0 1 1 6,4 M 12,3 A 2,2 0 1 1 8,3 A 2,2 0 1 1 12,3 M 6,14 A 2,2 0 1 1 2,14 A 2,2 0 1 1 6,14"
+                  Stroke="{StaticResource Accent}" StrokeThickness="1.25" Width="13" Height="16" Stretch="Uniform" VerticalAlignment="Center"/>
+            <TextBlock x:Name="BranchLabel" Text="Branch" MaxWidth="156" Margin="7,0,0,0" VerticalAlignment="Center"
+                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+            <Path Data="M 0,0 L 3.5,3.5 L 7,0" Stroke="{StaticResource Muted}" StrokeThickness="1.2"
+                  Margin="7,0,0,0" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <TextBlock x:Name="AheadText" Foreground="{StaticResource Green}" VerticalAlignment="Center" Margin="0,0,6,0" Visibility="Collapsed"/>
+        <TextBlock x:Name="BehindText" Foreground="{StaticResource Blue}" VerticalAlignment="Center" Margin="0,0,6,0" Visibility="Collapsed"/>
+        <Button x:Name="ScriptsButton" Click="ShowScripts" Visibility="Collapsed" ToolTip="Run npm script" AutomationProperties.Name="Run npm script"
+                Width="28" Padding="0" Margin="4,0,0,0">
           <Path Data="M 4,2 L 15,8 L 4,14 Z" Stroke="{StaticResource Green}" StrokeThickness="1.5" StrokeLineJoin="Round" Width="13" Height="14" Stretch="Uniform"/>
         </Button>
-        <Border Background="{StaticResource Stroke}" Width="1" Height="16" Margin="7,0"/>
+        <Border Background="{StaticResource Stroke}" Width="1" Height="16" Margin="8,0"/>
         <Button x:Name="FetchButton" Click="Fetch" Content="Fetch" ToolTip="Fetch remote commits"/>
         <Button x:Name="UpdateButton" Click="Update" Content="Update" ToolTip="Update from the fetched upstream (Ctrl+T)"/>
-        <Button x:Name="PushButton" Click="Push" Content="Push" Style="{StaticResource Outlined}" Margin="5,0,0,0" ToolTip="Preview outgoing commits (Ctrl+Shift+K)"/>
+        <Button x:Name="PushButton" Click="Push" Content="Push" Style="{StaticResource Outlined}" Margin="4,0,0,0" ToolTip="Preview outgoing commits (Ctrl+Shift+K)"/>
       </StackPanel>
-      <DockPanel LastChildFill="True" HorizontalAlignment="Left">
-        <Button DockPanel.Dock="Right" Content="+" FontSize="19" Click="OpenRepository" ToolTip="Open repository (Ctrl+O)"/>
-        <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-          <StackPanel x:Name="ProjectTabs" Orientation="Horizontal"/>
+      <DockPanel LastChildFill="True" HorizontalAlignment="Left" VerticalAlignment="Center">
+        <Button DockPanel.Dock="Right" Width="28" Padding="0" Margin="4,0,0,0" Click="OpenRepository"
+                ToolTip="Open repository (Ctrl+O)" AutomationProperties.Name="Open repository">
+          <Path Data="M 0,6 L 12,6 M 6,0 L 6,12" Stroke="{StaticResource Text}" StrokeThickness="1.3"/>
+        </Button>
+        <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="ScrollRepositoryTabs">
+          <StackPanel x:Name="ProjectTabs" Orientation="Horizontal" VerticalAlignment="Center"/>
         </ScrollViewer>
       </DockPanel>
     </DockPanel>
@@ -65,56 +79,97 @@
             <Grid>
               <Grid x:Name="CommitPanel">
                 <Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <DockPanel Margin="9,0">
-                  <Button DockPanel.Dock="Right" Click="Refresh" ToolTip="Refresh (F5)" AutomationProperties.Name="Refresh">
+                <DockPanel Margin="12,0">
+                  <Button DockPanel.Dock="Right" Width="28" Padding="0" VerticalAlignment="Center"
+                          Click="Refresh" ToolTip="Refresh (F5)" AutomationProperties.Name="Refresh">
                     <Path Data="M 16,6 A 7,7 0 1 0 17,13 M 16,2 L 16,7 L 11,7" Stroke="{StaticResource Text}" StrokeThickness="1.8" Width="15" Height="15" Stretch="Uniform"/>
                   </Button>
-                  <CheckBox DockPanel.Dock="Right" x:Name="IndexMode" Content="Git Index" Checked="ChangeIndexMode" Unchecked="ChangeIndexMode" ToolTip="Stage and unstage changes explicitly" Margin="0,0,4,0"/>
-                  <TextBlock Text="Commit" FontWeight="SemiBold" VerticalAlignment="Center" Margin="3,0"/>
+                  <CheckBox DockPanel.Dock="Right" x:Name="IndexMode" Content="Git Index" Checked="ChangeIndexMode" Unchecked="ChangeIndexMode"
+                            VerticalAlignment="Center" ToolTip="Stage and unstage changes explicitly" Margin="0,0,8,0"/>
+                  <TextBlock x:Name="CommitHeading" Text="Commit" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </DockPanel>
-                <ListBox x:Name="ChangesList" Grid.Row="1" Margin="7,0" SelectionChanged="ChangeFileSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer" AutomationProperties.Name="Changed files">
+                <ListBox x:Name="ChangesList" Grid.Row="1" Margin="8,0" SelectionChanged="ChangeFileSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer" AutomationProperties.Name="Changed files">
                   <ListBox.ItemTemplate>
                     <DataTemplate DataType="{x:Type local:ChangeRow}">
-                      <Grid Margin="{Binding Indent}" Height="23">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="21"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <Grid Margin="{Binding Indent}" Height="22">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <CheckBox IsChecked="{Binding Included, Mode=OneWay}" Click="ToggleInclusion" IsEnabled="{Binding CanInclude}" AutomationProperties.Name="{Binding Title}"/>
-                        <TextBlock Grid.Column="1" Text="{Binding Type}" Foreground="{Binding Tone}" FontWeight="SemiBold" FontSize="10" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                        <TextBlock Grid.Column="2" Text="{Binding Title}" Foreground="{Binding Tone}" VerticalAlignment="Center" ToolTip="{Binding Hint}"/>
-                        <TextBlock Grid.Column="3" Text="{Binding Detail}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="6,0,1,0" MaxWidth="100"/>
+                        <TextBlock x:Name="ChangeType" Grid.Column="1" Text="{Binding Type}" Foreground="{Binding Tone}" FontWeight="SemiBold"
+                                   FontSize="10" Width="24" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <TextBlock x:Name="ChangeTitle" Grid.Column="2" Text="{Binding Title}" Foreground="{Binding Tone}" VerticalAlignment="Center" ToolTip="{Binding Hint}"/>
+                        <TextBlock Grid.Column="3" Text="{Binding Detail}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="92"/>
                       </Grid>
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding File}" Value="{x:Null}">
+                          <Setter TargetName="ChangeType" Property="Visibility" Value="Collapsed"/>
+                          <Setter TargetName="ChangeTitle" Property="FontWeight" Value="SemiBold"/>
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
-                <StackPanel Grid.Row="2" Margin="10,9,10,9">
-                  <CheckBox x:Name="Amend" Content="Amend last commit" Margin="1,0,0,6" Checked="ChangeAmend" Unchecked="ChangeAmend"/>
-                  <TextBox x:Name="CommitMessage" Height="79" AcceptsReturn="True" TextWrapping="Wrap" TextChanged="DraftChanged"
-                           VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Commit message" ToolTip="Commit message (Ctrl+K)"/>
-                  <StackPanel x:Name="OperationControls" Visibility="Collapsed" Orientation="Horizontal" Margin="0,7,0,0">
+                <StackPanel Grid.Row="2" Margin="12,8">
+                  <CheckBox x:Name="Amend" Content="Amend last commit" Margin="0,0,0,8" Checked="ChangeAmend" Unchecked="ChangeAmend"/>
+                  <Grid>
+                    <TextBox x:Name="CommitMessage" Height="64" AcceptsReturn="True" TextWrapping="Wrap" TextChanged="DraftChanged"
+                             Padding="7,6" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Commit message"/>
+                    <TextBlock Text="Commit message" Margin="8,7,8,0" VerticalAlignment="Top" IsHitTestVisible="False">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                          <Setter Property="Visibility" Value="Collapsed"/>
+                          <Style.Triggers>
+                            <MultiDataTrigger>
+                              <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding Text, ElementName=CommitMessage}" Value=""/>
+                                <Condition Binding="{Binding IsKeyboardFocused, ElementName=CommitMessage}" Value="False"/>
+                              </MultiDataTrigger.Conditions>
+                              <Setter Property="Visibility" Value="Visible"/>
+                            </MultiDataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                  </Grid>
+                  <StackPanel x:Name="OperationControls" Visibility="Collapsed" Orientation="Horizontal" Margin="0,8,0,0">
                     <Button Style="{StaticResource Outlined}" Click="ContinueGit" Content="Continue"/>
-                    <Button Click="AbortGit" Content="Abort…" Margin="5,0,0,0"/>
-                    <TextBlock x:Name="OperationLabel" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                    <Button Click="AbortGit" Content="Abort…" Margin="4,0,0,0"/>
+                    <TextBlock x:Name="OperationLabel" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                   </StackPanel>
-                  <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
+                  <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                     <Button Style="{StaticResource Outlined}" Click="CommitOnly" Content="Commit"/>
-                    <Button Style="{StaticResource Outlined}" Click="CommitAndPush" Content="Commit and Push…" Margin="5,0,0,0"/>
+                    <Button Style="{StaticResource Outlined}" Click="CommitAndPush" Content="Commit and Push…" Margin="8,0,0,0"/>
                   </StackPanel>
                 </StackPanel>
               </Grid>
               <Grid x:Name="ProjectPanel" Visibility="Collapsed">
                 <Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <DockPanel Margin="10,0">
-                  <Button DockPanel.Dock="Right" Content="Refresh" Click="RefreshProjectTree" ToolTip="Refresh project files"/>
-                  <TextBlock Text="Project" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0"/>
+                <DockPanel Margin="12,0">
+                  <Button DockPanel.Dock="Right" Width="28" Padding="0" VerticalAlignment="Center" Click="RefreshProjectTree"
+                          ToolTip="Refresh project files" AutomationProperties.Name="Refresh project files">
+                    <Path Data="M 16,6 A 7,7 0 1 0 17,13 M 16,2 L 16,7 L 11,7" Stroke="{StaticResource Text}" StrokeThickness="1.8" Width="15" Height="15" Stretch="Uniform"/>
+                  </Button>
+                  <TextBlock x:Name="ProjectHeading" Text="Project" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </DockPanel>
-                <TreeView x:Name="ProjectTree" Grid.Row="1" Margin="7,0,7,7" Background="Transparent" BorderThickness="0" PreviewMouseRightButtonDown="ProjectTreeContext"
+                <TreeView x:Name="ProjectTree" Grid.Row="1" Margin="8,0,8,8" Background="Transparent" BorderThickness="0" Padding="0" PreviewMouseRightButtonDown="ProjectTreeContext"
                     VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling"
                     TreeViewItem.Expanded="ExpandProjectDirectory" SelectedItemChanged="ProjectFileSelected" AutomationProperties.Name="Project files">
                   <TreeView.ItemTemplate>
                     <HierarchicalDataTemplate DataType="{x:Type local:ProjectNode}" ItemsSource="{Binding Children}">
-                      <DockPanel Height="22">
-                        <TextBlock DockPanel.Dock="Left" Text="{Binding Icon}" Foreground="{StaticResource Accent}" FontSize="10" VerticalAlignment="Center" Margin="2,0,6,0"/>
+                      <DockPanel Height="24">
+                        <Grid DockPanel.Dock="Left" Width="24" Margin="0,0,4,0">
+                          <TextBlock x:Name="ProjectFileType" Text="{Binding Icon}" Foreground="{StaticResource Accent}" FontSize="10" VerticalAlignment="Center"/>
+                          <Path x:Name="ProjectFolderIcon" Data="M 1,3 H 6 L 8,5 H 15 V 13 H 1 Z"
+                                Stroke="{StaticResource Muted}" StrokeThickness="1.25" StrokeLineJoin="Round"
+                                HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed"/>
+                        </Grid>
                         <TextBlock Text="{Binding Name}" VerticalAlignment="Center" ToolTip="{Binding Path}"/>
                       </DockPanel>
+                      <HierarchicalDataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsDirectory}" Value="True">
+                          <Setter TargetName="ProjectFileType" Property="Visibility" Value="Collapsed"/>
+                          <Setter TargetName="ProjectFolderIcon" Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                      </HierarchicalDataTemplate.Triggers>
                     </HierarchicalDataTemplate>
                   </TreeView.ItemTemplate>
                 </TreeView>
@@ -125,23 +180,24 @@
           <Border Grid.Column="2" Style="{StaticResource PanelCard}">
             <Grid>
               <Grid x:Name="DiffPanel">
-                <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="27"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <DockPanel Margin="9,0">
+                <Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="28"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <DockPanel Margin="12,0">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="↑" Click="PreviousHunk" ToolTip="Previous change (Shift+F7)" Padding="7,0"/>
-                    <Button Content="↓" Click="NextHunk" ToolTip="Next change (F7)" Padding="7,0"/>
-                    <Button x:Name="LayoutButton" Content="Unified" Click="ToggleDiffLayout" ToolTip="Toggle side-by-side or unified diff"/>
+                    <Button Content="↑" Click="PreviousHunk" ToolTip="Previous change (Shift+F7)" AutomationProperties.Name="Previous change" Width="26" Padding="0"/>
+                    <Button Content="↓" Click="NextHunk" ToolTip="Next change (F7)" AutomationProperties.Name="Next change" Width="26" Padding="0"/>
+                    <Button x:Name="LayoutButton" Content="Unified" Click="ToggleDiffLayout" ToolTip="Toggle side-by-side or unified diff" Margin="4,0,0,0"/>
                     <Button x:Name="CopyDiffButton" Content="Copy" Click="CopyPatch" ToolTip="Copy the Git patch"/>
                     <Button x:Name="EditButton" Content="Edit" Click="EditCurrentFile" ToolTip="Edit working copy"/>
                   </StackPanel>
-                  <TextBlock x:Name="DiffTitle" FontWeight="SemiBold" Text="Diff" VerticalAlignment="Center" Margin="4,0,6,0"/>
+                  <TextBlock x:Name="DiffTitle" FontWeight="SemiBold" Text="Diff" VerticalAlignment="Center" Margin="0,0,8,0"
+                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </DockPanel>
                 <Grid Grid.Row="1" Background="{StaticResource Control}">
                   <Grid.ColumnDefinitions><ColumnDefinition x:Name="DiffLeft" Width="*"/><ColumnDefinition Width="4"/><ColumnDefinition x:Name="DiffRight" Width="*"/></Grid.ColumnDefinitions>
                   <TextBlock x:Name="BeforeLabel" Style="{StaticResource MutedText}" Text="HEAD" Margin="12,0" VerticalAlignment="Center"/>
                   <GridSplitter Grid.Column="1" x:Name="DiffSplitter" HorizontalAlignment="Stretch" Width="4" Background="{StaticResource Stroke}"
                       ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" MouseDoubleClick="ResetDiffSplit"/>
-                  <TextBlock Grid.Column="2" x:Name="AfterLabel" Style="{StaticResource MutedText}" Text="Working tree" Margin="8,0" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="2" x:Name="AfterLabel" Style="{StaticResource MutedText}" Text="Working tree" Margin="12,0" VerticalAlignment="Center"/>
                 </Grid>
                 <ListBox Grid.Row="2" x:Name="DiffRows" FontFamily="{StaticResource CodeFont}" FontSize="12"
                     AutomationProperties.Name="File diff" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -175,11 +231,14 @@
                            HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
               </Grid>
               <Grid x:Name="EditorPanel" Visibility="Collapsed">
-                <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <DockPanel Margin="9,0">
-                  <Button DockPanel.Dock="Right" Content="Close" Click="CloseEditor"/>
-                  <Button x:Name="EditorSaveButton" DockPanel.Dock="Right" Content="Save" Click="SaveEditor" ToolTip="Save now (Ctrl+S)"/>
-                  <TextBlock x:Name="EditorTitle" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0"/>
+                <Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <DockPanel Margin="12,0">
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="EditorSaveButton" Content="Save" Click="SaveEditor" ToolTip="Save now (Ctrl+S)"/>
+                    <Button Content="Close" Click="CloseEditor"/>
+                  </StackPanel>
+                  <TextBlock x:Name="EditorTitle" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"
+                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </DockPanel>
                 <TextBox x:Name="Editor" Grid.Row="1" FontFamily="{StaticResource CodeFont}" BorderThickness="0"
                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AcceptsReturn="True" AcceptsTab="True"
@@ -200,101 +259,142 @@
             ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" DragCompleted="RememberDockHeight"/>
         <Border Grid.Row="2" x:Name="DockCard" Style="{StaticResource PanelCard}" Visibility="Collapsed">
           <Grid>
-            <Grid x:Name="HistoryPanel">
-              <Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-              <DockPanel Margin="10,0">
-                <Button DockPanel.Dock="Right" Content="Hide" Click="HideDock"/>
-                <Button x:Name="HistoryAuthorButton" DockPanel.Dock="Right" Content="Author…" Click="HistoryAuthorChanged" MaxWidth="135" ToolTip="Filter commits by author"/>
-                <Button x:Name="HistoryPathButton" DockPanel.Dock="Right" Content="File history" Click="ClearFileHistory"
-                        Visibility="Collapsed" ToolTip="Clear the file history filter" MaxWidth="160"/>
-                <TextBlock DockPanel.Dock="Left" Text="Git Log" FontWeight="SemiBold" VerticalAlignment="Center" Margin="3,0,13,0"/>
-                <Grid MaxWidth="340" HorizontalAlignment="Left" MinWidth="170" VerticalAlignment="Center">
-                  <TextBox x:Name="HistorySearch" TextChanged="FilterHistory" AutomationProperties.Name="Search commits"
-                           ToolTip="Search by message, author, or hash (Ctrl+F)"/>
-                  <TextBlock Text="Message or hash" Margin="7,0" VerticalAlignment="Center" IsHitTestVisible="False">
-                    <TextBlock.Style>
-                      <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
-                        <Setter Property="Visibility" Value="Collapsed"/>
-                        <Style.Triggers>
-                          <DataTrigger Binding="{Binding Text, ElementName=HistorySearch}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
-                        </Style.Triggers>
-                      </Style>
-                    </TextBlock.Style>
-                  </TextBlock>
-                </Grid>
-              </DockPanel>
-              <Grid Grid.Row="1" Margin="8,0,8,8">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="200" MinWidth="120"/><ColumnDefinition Width="6"/><ColumnDefinition Width="*" MinWidth="180"/><ColumnDefinition Width="6"/><ColumnDefinition Width="240" MinWidth="130"/></Grid.ColumnDefinitions>
-                <DockPanel>
-                  <Grid DockPanel.Dock="Top" Margin="4,0,2,4">
-                    <TextBox x:Name="BranchSearch" TextChanged="FilterBranches" AutomationProperties.Name="Search branches and tags"/>
-                    <TextBlock Text="Branch or tag" Margin="7,0" VerticalAlignment="Center" IsHitTestVisible="False">
-                      <TextBlock.Style>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
-                          <Setter Property="Visibility" Value="Collapsed"/>
-                          <Style.Triggers>
-                            <DataTrigger Binding="{Binding Text, ElementName=BranchSearch}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </TextBlock.Style>
-                    </TextBlock>
-                  </Grid>
-                  <ListBox x:Name="BranchList" SelectionChanged="BranchSelected" DisplayMemberPath="Title" PreviewMouseRightButtonDown="SelectRowUnderPointer"
-                           VirtualizingStackPanel.IsVirtualizingWhenGrouping="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                           AutomationProperties.Name="Branches and tags">
-                    <ListBox.GroupStyle>
-                      <GroupStyle>
-                        <GroupStyle.HeaderTemplate>
-                          <DataTemplate>
-                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="5,5,0,3" Foreground="{StaticResource Muted}">
-                              <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                  <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Name}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-                                  </Style.Triggers>
-                                </Style>
-                              </TextBlock.Style>
-                            </TextBlock>
-                          </DataTemplate>
-                        </GroupStyle.HeaderTemplate>
-                      </GroupStyle>
-                    </ListBox.GroupStyle>
-                  </ListBox>
-                </DockPanel>
-                <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
-                <ListBox x:Name="HistoryList" Grid.Column="2" SelectionChanged="CommitSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer"
-                         ScrollViewer.ScrollChanged="HistoryScrolled" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Commit history">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate DataType="{x:Type local:HistoryRow}">
-                      <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding GraphWidth}"/><ColumnDefinition Width="*"/><ColumnDefinition Width="98"/><ColumnDefinition Width="91"/></Grid.ColumnDefinitions>
-                        <local:CommitGraph Row="{Binding}" Height="24" Margin="0,-1" ClipToBounds="True"/>
-                        <TextBlock Grid.Column="1" VerticalAlignment="Center" ToolTip="{Binding Description}">
-                          <Run Text="{Binding Subject, Mode=OneWay}"/><Run Text="{Binding Refs, Mode=OneWay, StringFormat='  {0}'}" Foreground="{StaticResource Accent}"/>
-                        </TextBlock>
-                        <TextBlock Grid.Column="2" Text="{Binding Author}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="7,0,0,0"/>
-                        <TextBlock Grid.Column="3" Text="{Binding Date}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                      </Grid>
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-                <GridSplitter Grid.Column="3" Width="6" HorizontalAlignment="Stretch" Background="Transparent" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
-                <DockPanel Grid.Column="4">
-                  <TextBlock x:Name="CommitDetail" DockPanel.Dock="Bottom" Margin="5,5,4,2" TextWrapping="Wrap" Style="{StaticResource MutedText}"/>
-                  <ListBox x:Name="CommitFiles" DisplayMemberPath="Path" SelectionChanged="CommitFileSelected" AutomationProperties.Name="Files in selected commit"/>
-                </DockPanel>
+            <Grid x:Name="HistoryPanel" Margin="12,0,12,8">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="38"/><RowDefinition Height="28"/><RowDefinition Height="6"/><RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="200" MinWidth="120"/><ColumnDefinition Width="6"/>
+                <ColumnDefinition Width="*" MinWidth="180"/><ColumnDefinition Width="6"/><ColumnDefinition Width="240" MinWidth="130"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock x:Name="HistoryTitle" Text="Git Log" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="2" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="HistoryPathButton" Content="File history" Click="ClearFileHistory" Visibility="Collapsed"
+                        ToolTip="Clear the file history filter" MaxWidth="160"/>
+                <Button x:Name="HistoryAuthorButton" Content="Author…" Click="HistoryAuthorChanged" MaxWidth="135" ToolTip="Filter commits by author"/>
+                <Button Content="Hide" Click="HideDock"/>
+              </StackPanel>
+              <Grid Grid.Row="1">
+                <TextBox x:Name="BranchSearch" TextChanged="FilterBranches" AutomationProperties.Name="Search branches and tags"/>
+                <TextBlock Text="Branch or tag" Margin="7,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                      <Setter Property="Visibility" Value="Collapsed"/>
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Text, ElementName=BranchSearch}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
               </Grid>
+              <Grid Grid.Column="2" Grid.Row="1">
+                <TextBox x:Name="HistorySearch" TextChanged="FilterHistory" AutomationProperties.Name="Search commits"
+                         ToolTip="Search by message, author, or hash (Ctrl+F)"/>
+                <TextBlock Text="Message or hash" Margin="7,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                      <Setter Property="Visibility" Value="Collapsed"/>
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Text, ElementName=HistorySearch}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
+              </Grid>
+              <ListBox x:Name="BranchList" Grid.Row="3" SelectionChanged="BranchSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer"
+                       VirtualizingStackPanel.IsVirtualizingWhenGrouping="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       AutomationProperties.Name="Branches and tags">
+                <ListBox.ItemContainerStyle>
+                  <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
+                  </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                  <DataTemplate DataType="{x:Type local:BranchRow}">
+                    <Grid Height="22" Margin="3,0">
+                      <Grid.ColumnDefinitions><ColumnDefinition x:Name="BranchMarkerColumn" Width="14"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <Ellipse x:Name="CurrentBranchMark" Width="6" Height="6" Fill="{StaticResource Accent}" Visibility="Collapsed"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="FavoriteBranchMark" Text="★" Foreground="{StaticResource Accent}" Visibility="Collapsed"
+                                 FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="BranchLabel" Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center"/>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="BranchAhead" Text="{Binding AheadLabel}" Foreground="{StaticResource Green}" Margin="6,0,0,0"/>
+                        <TextBlock x:Name="BranchBehind" Text="{Binding BehindLabel}" Foreground="{StaticResource Blue}" Margin="6,0,0,0"/>
+                      </StackPanel>
+                    </Grid>
+                    <DataTemplate.Triggers>
+                      <DataTrigger Binding="{Binding Reference}" Value="{x:Null}">
+                        <Setter TargetName="BranchMarkerColumn" Property="Width" Value="0"/>
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding Reference.IsCurrent}" Value="True">
+                        <Setter TargetName="CurrentBranchMark" Property="Visibility" Value="Visible"/>
+                        <Setter TargetName="BranchLabel" Property="FontWeight" Value="SemiBold"/>
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                        <Setter TargetName="CurrentBranchMark" Property="Visibility" Value="Collapsed"/>
+                        <Setter TargetName="FavoriteBranchMark" Property="Visibility" Value="Visible"/>
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding AheadLabel}" Value=""><Setter TargetName="BranchAhead" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                      <DataTrigger Binding="{Binding BehindLabel}" Value=""><Setter TargetName="BranchBehind" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                    </DataTemplate.Triggers>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+                <ListBox.GroupStyle>
+                  <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                      <DataTemplate>
+                        <Border x:Name="BranchGroupHeader" Height="24" Margin="0,8,0,0" Padding="8,0">
+                          <TextBlock x:Name="BranchGroupLabel" Text="{Binding Name}" FontWeight="SemiBold" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        </Border>
+                        <DataTemplate.Triggers>
+                          <DataTrigger Binding="{Binding Name}" Value=""><Setter TargetName="BranchGroupHeader" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        </DataTemplate.Triggers>
+                      </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                  </GroupStyle>
+                </ListBox.GroupStyle>
+              </ListBox>
+              <GridSplitter Grid.Row="1" Grid.RowSpan="3" Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent"
+                            ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Resize branches and commit history"/>
+              <ListBox x:Name="HistoryList" Grid.Row="3" Grid.Column="2" SelectionChanged="CommitSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer"
+                       ScrollViewer.ScrollChanged="HistoryScrolled" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Commit history">
+                <ListBox.ItemTemplate>
+                  <DataTemplate DataType="{x:Type local:HistoryRow}">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="{Binding GraphWidth}"/><ColumnDefinition Width="6*"/>
+                        <ColumnDefinition Width="2*" MaxWidth="98"/><ColumnDefinition Width="2*" MaxWidth="91"/>
+                      </Grid.ColumnDefinitions>
+                      <local:CommitGraph Row="{Binding}" Height="24" Margin="0,-1" ClipToBounds="True"/>
+                      <TextBlock Grid.Column="1" VerticalAlignment="Center" ToolTip="{Binding Description}">
+                        <Run Text="{Binding Subject, Mode=OneWay}"/><Run Text="{Binding Refs, Mode=OneWay, StringFormat='  {0}'}" Foreground="{StaticResource Accent}"/>
+                      </TextBlock>
+                      <TextBlock Grid.Column="2" Text="{Binding Author}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="7,0,0,0"/>
+                      <TextBlock Grid.Column="3" Text="{Binding Date}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <GridSplitter Grid.Row="1" Grid.RowSpan="3" Grid.Column="3" Width="6" HorizontalAlignment="Stretch" Background="Transparent"
+                            ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Resize commit history and details"/>
+              <DockPanel Grid.Row="3" Grid.Column="4">
+                <TextBlock x:Name="CommitDetail" DockPanel.Dock="Bottom" Margin="5,5,4,2" TextWrapping="Wrap" Style="{StaticResource MutedText}"/>
+                <ListBox x:Name="CommitFiles" DisplayMemberPath="Path" SelectionChanged="CommitFileSelected" AutomationProperties.Name="Files in selected commit"/>
+              </DockPanel>
             </Grid>
             <Grid x:Name="TerminalPanel" Visibility="Collapsed">
               <Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-              <DockPanel Margin="10,0">
-                <Button DockPanel.Dock="Right" Content="Hide" Click="HideDock"/>
-                <Button DockPanel.Dock="Right" Content="×" Click="CloseTerminal" ToolTip="Close terminal session" AutomationProperties.Name="Close terminal session"/>
-                <Button DockPanel.Dock="Right" Content="+" Click="NewTerminal" ToolTip="New terminal session" AutomationProperties.Name="New terminal session"/>
-                <ComboBox x:Name="TerminalPicker" Width="135" HorizontalAlignment="Right" DockPanel.Dock="Right" VerticalAlignment="Center" SelectionChanged="SelectTerminal" AutomationProperties.Name="Terminal session"/>
-                <TextBlock Text="Terminal" FontWeight="SemiBold" VerticalAlignment="Center" Margin="3,0"/>
+              <DockPanel Margin="12,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                  <ComboBox x:Name="TerminalPicker" Width="135" MinHeight="28" Margin="0,0,4,0" SelectionChanged="SelectTerminal" AutomationProperties.Name="Terminal session"/>
+                  <Button Content="+" Click="NewTerminal" ToolTip="New terminal session" AutomationProperties.Name="New terminal session" Width="28" Padding="0"/>
+                  <Button Content="×" Click="CloseTerminal" ToolTip="Close terminal session" AutomationProperties.Name="Close terminal session" Width="28" Padding="0"/>
+                  <Button Content="Hide" Click="HideDock" Margin="4,0,0,0"/>
+                </StackPanel>
+                <TextBlock x:Name="TerminalHeading" Text="Terminal" FontWeight="SemiBold" VerticalAlignment="Center"/>
               </DockPanel>
-              <ContentControl x:Name="TerminalHost" Grid.Row="1" Margin="8,0,8,7"
+              <ContentControl x:Name="TerminalHost" Grid.Row="1" Margin="8,0,8,8"
                               HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                               Focusable="False" ClipToBounds="True"/>
             </Grid>

@@ -42,6 +42,7 @@ public partial class BranchComparisonWindow : Window
         this.git = git;
         this.comparison = comparison;
         InitializeComponent();
+        SourceInitialized += (_, _) => WindowAppearance.Apply(this);
         Unified = unified;
         ApplyLayout();
         CurrentRef.SizeChanged += (_, _) => UpdateWidths();
@@ -106,31 +107,53 @@ public partial class BranchComparisonWindow : Window
             if (string.IsNullOrEmpty(DiffPath) || rows.Count < 2)
                 throw new InvalidOperationException("The files in the branch comparison did not show a text diff.");
 
-            UpdateLayout();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            CheckComparisonLayout();
+            if (screenshot is not null) CaptureComparison(screenshot);
             var previousWidth = PaneWidth;
-            Width = Math.Max(MinWidth + 32, ActualWidth - 80);
+            Width = MinWidth;
+            Height = MinHeight;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             if (PaneWidth <= 0 || Math.Abs(PaneWidth - previousWidth) < 1)
                 throw new InvalidOperationException("The comparison panes did not resize with the window.");
-            ToggleComparisonLayout(this, new RoutedEventArgs());
-            if (!Unified || rows.Count < 2)
-                throw new InvalidOperationException("The branch diff did not switch to unified view.");
+            CheckComparisonLayout();
+            if (screenshot is not null) CaptureComparison(Path.ChangeExtension(screenshot, ".compact.png"));
+
             ToggleComparisonLayout(this, new RoutedEventArgs());
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            if (!Unified || rows.Count < 2 || HeaderGutter.ActualWidth != 0 || PaneWidth != 0)
+                throw new InvalidOperationException("The branch diff did not switch to unified view.");
+            CheckComparisonLayout();
+            if (screenshot is not null) CaptureComparison(Path.ChangeExtension(screenshot, ".unified.png"));
 
-            if (screenshot is not null)
-            {
-                var dpi = VisualTreeHelper.GetDpi(this);
-                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(ActualWidth * dpi.DpiScaleX),
-                    (int)Math.Ceiling(ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
-                bitmap.Render(this);
-                var png = new PngBitmapEncoder();
-                png.Frames.Add(BitmapFrame.Create(bitmap));
-                using var output = File.Create(screenshot);
-                png.Save(output);
-            }
+            ToggleComparisonLayout(this, new RoutedEventArgs());
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            if (Unified || rows.Count < 2 || PaneWidth <= 0)
+                throw new InvalidOperationException("The branch diff did not restore its split view.");
         }
         finally { Close(); }
+    }
+
+    private void CheckComparisonLayout()
+    {
+        var countCenter = FileCount.TranslatePoint(new Point(0, FileCount.ActualHeight / 2), this);
+        var nameCenter = FileNameLabel.TranslatePoint(new Point(0, FileNameLabel.ActualHeight / 2), this);
+        var nameRight = FileNameLabel.TranslatePoint(new Point(FileNameLabel.ActualWidth, 0), this).X;
+        var actionsLeft = ((FrameworkElement)LayoutMode.Parent).TranslatePoint(new Point(), this).X;
+        if (Math.Abs(countCenter.Y - nameCenter.Y) > 1 || FileNameLabel.ActualWidth < 40 || nameRight > actionsLeft + 1)
+            throw new InvalidOperationException("The comparison headers did not align or fit within their panes.");
+    }
+
+    private void CaptureComparison(string path)
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(ActualWidth * dpi.DpiScaleX),
+            (int)Math.Ceiling(ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        bitmap.Render(this);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bitmap));
+        using var output = File.Create(path);
+        png.Save(output);
     }
 
     private void CancelRead()
@@ -177,6 +200,7 @@ public partial class BranchComparisonWindow : Window
         TargetRef.Text = Unified ? $"{comparison.CurrentName}  →  {comparison.TargetName}" : comparison.TargetName;
         CurrentRef.Visibility = ColumnSplitter.Visibility = Unified ? Visibility.Collapsed : Visibility.Visible;
         LeftHeader.Width = Unified ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        HeaderGutter.Width = new GridLength(Unified ? 0 : 4);
         RightHeader.Width = new GridLength(1, GridUnitType.Star);
         LayoutMode.Content = Unified ? "Side by Side" : "Unified";
         if (patch is not null) SetRows(PatchDisplay.Parse(patch, Unified));

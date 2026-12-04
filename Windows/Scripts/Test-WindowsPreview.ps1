@@ -30,6 +30,10 @@ function New-SmallFixture([string] $Repository) {
     [System.IO.File]::WriteAllText($readme, "# Branchline smoke project`n")
     git -C $Repository add README.md
     git -C $Repository commit --quiet -m 'Add project README'
+    $remote = Join-Path $fixtureRoot 'small.git'
+    git init --bare --quiet --initial-branch=main $remote
+    git -C $Repository remote add origin $remote
+    git -C $Repository push --quiet -u origin main
 
     [System.IO.File]::WriteAllText($source, "namespace Demo;`n`npublic record Counter(int Count);`n")
     [System.IO.File]::WriteAllText($package, '{"name":"branchline-smoke","private":true,"scripts":{"format":"node -e \"console.log(''branchline-format-smoke'')\"","test":"node --test"}}' + "`n")
@@ -139,6 +143,9 @@ function Invoke-Smoke([string] $Repository, [switch] $Large) {
 try {
     $small = Join-Path $fixtureRoot 'small'
     New-SmallFixture $small
+    $secondary = Join-Path $fixtureRoot 'Release operations dashboard'
+    git clone --quiet --local $small $secondary
+    git -C $secondary switch --quiet --create 'feature/refine-release-notes-and-download-links'
     Invoke-Smoke $small
 
     $large = Join-Path $fixtureRoot 'large'

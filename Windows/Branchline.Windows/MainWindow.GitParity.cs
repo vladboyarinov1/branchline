@@ -317,35 +317,30 @@ public partial class MainWindow
     private (string Text, bool Checkout)? PromptGitText(string title, string label, string action, string initial,
         bool checkoutOption = false, bool allowEmpty = false)
     {
-        var panel = new StackPanel { Margin = new Thickness(16), MinWidth = 290 };
-        var textBox = new TextBox { Text = initial, Margin = new Thickness(0, 6, 0, 0) };
+        var (dialog, input, checkout) = CreateGitTextDialog(title, label, action, initial, checkoutOption, allowEmpty);
+        return dialog.ShowDialog() == true ? (input.Text.Trim(), checkoutOption && checkout.IsChecked == true) : null;
+    }
+
+    private (Window Dialog, TextBox Input, CheckBox Checkout) CreateGitTextDialog(
+        string title, string label, string action, string initial, bool checkoutOption, bool allowEmpty)
+    {
+        var dialog = CreateWorkbenchDialog(title);
+        var panel = new StackPanel { Margin = DialogPadding };
+        panel.Children.Add(CreateDialogHeading(title));
+        panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 14, 0, 5) });
+        var textBox = new TextBox { Text = initial, MinHeight = 32, VerticalContentAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(textBox, label);
-        panel.Children.Add(new TextBlock { Text = label });
         panel.Children.Add(textBox);
         var checkout = new CheckBox { Content = "Check out after creation", IsChecked = true, Margin = new Thickness(0, 10, 0, 0) };
         if (checkoutOption) panel.Children.Add(checkout);
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 14, 0, 0)
-        };
-        buttons.Children.Add(new Button { Content = "Cancel", IsCancel = true, MinWidth = 70 });
-        var apply = new Button
-        {
-            Content = action, IsDefault = true, Style = (Style)FindResource("Outlined"), Margin = new Thickness(6, 0, 0, 0),
-            IsEnabled = allowEmpty || !string.IsNullOrWhiteSpace(initial)
-        };
-        buttons.Children.Add(apply);
+        var (buttons, _, apply) = CreateDialogActions(action);
+        apply.IsDefault = true;
+        apply.IsEnabled = allowEmpty || !string.IsNullOrWhiteSpace(initial);
         panel.Children.Add(buttons);
-        var dialog = new Window
-        {
-            Owner = this, Title = title, ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, SizeToContent = SizeToContent.WidthAndHeight,
-            Background = (Brush)FindResource("Frame"), Foreground = (Brush)FindResource("Text"), Content = panel
-        };
+        dialog.Content = panel;
         textBox.TextChanged += (_, _) => apply.IsEnabled = allowEmpty || !string.IsNullOrWhiteSpace(textBox.Text);
         apply.Click += (_, _) => dialog.DialogResult = true;
         dialog.Loaded += (_, _) => { textBox.Focus(); textBox.SelectAll(); };
-        return dialog.ShowDialog() == true ? (textBox.Text.Trim(), checkoutOption && checkout.IsChecked == true) : null;
+        return (dialog, textBox, checkout);
     }
 }

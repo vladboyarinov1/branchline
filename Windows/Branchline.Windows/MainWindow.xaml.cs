@@ -76,8 +76,9 @@ public partial class MainWindow : Window
         this.smokeMode = smokeMode;
         saved = smokeMode ? SavedSession.Empty() : SavedSession.Load();
         InitializeComponent();
+        SourceInitialized += (_, _) => WindowAppearance.Apply(this);
         HistoryList.ItemsSource = history;
-        rememberedSidebar = Math.Clamp(saved.SidebarWidth, 190, 560);
+        rememberedSidebar = Math.Clamp(saved.SidebarWidth, 224, 560);
         rememberedDock = Math.Clamp(saved.DockHeight, 120, 650);
         SidebarWidth.Width = new GridLength(rememberedSidebar);
         IsUnified = saved.Unified;
@@ -209,12 +210,14 @@ public partial class MainWindow : Window
         FetchButton.IsEnabled = UpdateButton.IsEnabled = PushButton.IsEnabled = open && operation is null;
         if (!open)
         {
+            SidebarWidth.MinWidth = 0;
             SidebarWidth.Width = new GridLength(0);
             SidebarGutter.Width = new GridLength(0);
             HideBottomDock();
             StatusLine.Text = "";
-            BranchButton.Content = "Branch";
+            BranchLabel.Text = "Branch";
             AheadText.Text = BehindText.Text = "";
+            AheadText.Visibility = BehindText.Visibility = Visibility.Collapsed;
         }
         else ApplySidebar();
     }
@@ -257,14 +260,23 @@ public partial class MainWindow : Window
 
     private void BuildTabs()
     {
+        var existing = ProjectTabs.Children.OfType<Border>();
+        if (existing.Select(tab => tab.Tag).SequenceEqual(workspaces))
+        {
+            foreach (var border in existing)
+                border.Background = ReferenceEquals(active, border.Tag) ? (Brush)FindResource("Active") : Brushes.Transparent;
+            return;
+        }
         ProjectTabs.Children.Clear();
         foreach (var project in workspaces)
         {
-            var tab = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 3, 5, 3) };
+            var tab = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var border = new Border { CornerRadius = new(5), Child = tab,
                 Background = ReferenceEquals(active, project) ? (Brush)FindResource("Active") : Brushes.Transparent,
-                Margin = new(0, 4, 4, 4), AllowDrop = true, ToolTip = project.Git.Root };
-            var name = new Button { Content = project.Git.Name, MaxWidth = 210, MinHeight = 24 };
+                Margin = new(0, 0, 4, 0), AllowDrop = true, ToolTip = project.Git.Root, Tag = project };
+            var label = new TextBlock { Text = project.Git.Name, MaxWidth = 156 };
+            var name = new Button { Content = label, Height = 28, Padding = new(8, 0, 4, 0) };
+            System.Windows.Automation.AutomationProperties.SetName(name, project.Git.Name);
             name.Click += async (_, _) => await ActivateAsync(project);
             name.PreviewMouseLeftButtonDown += (_, e) => { tabDragStart = e.GetPosition(this); dragTab = project; };
             name.PreviewMouseMove += (_, e) =>
@@ -290,13 +302,20 @@ public partial class MainWindow : Window
                 }
                 e.Handled = true;
             };
-            var close = new Button { Content = "×", Padding = new(5, 0, 6, 0), MinHeight = 24, ToolTip = "Close " + project.Git.Name };
+            var close = new Button { Content = "×", Padding = new(0), Width = 24, Height = 28, ToolTip = "Close " + project.Git.Name };
             System.Windows.Automation.AutomationProperties.SetName(close, "Close " + project.Git.Name);
             close.Click += async (_, _) => await CloseTabAsync(project);
             tab.Children.Add(name);
             tab.Children.Add(close);
             ProjectTabs.Children.Add(border);
         }
+    }
+
+    private void ScrollRepositoryTabs(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not ScrollViewer { ScrollableWidth: > 0 } tabs) return;
+        tabs.ScrollToHorizontalOffset(tabs.HorizontalOffset - e.Delta / 2d);
+        e.Handled = true;
     }
 
     private async Task CloseTabAsync(WorkspaceState state)
@@ -366,9 +385,11 @@ public partial class MainWindow : Window
 
     private void ApplyStatus(WorkspaceState target, RepositoryStatus status)
     {
-        BranchButton.Content = status.Branch ?? "Detached HEAD";
+        BranchLabel.Text = status.Branch ?? "Detached HEAD";
         AheadText.Text = status.Ahead == 0 ? "" : $"↗ {status.Ahead}";
         BehindText.Text = status.Behind == 0 ? "" : $"↙ {status.Behind}";
+        AheadText.Visibility = status.Ahead == 0 ? Visibility.Collapsed : Visibility.Visible;
+        BehindText.Visibility = status.Behind == 0 ? Visibility.Collapsed : Visibility.Visible;
         StatusLine.Text = target.Git.Root;
         var present = status.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         target.Included.IntersectWith(present);
@@ -391,12 +412,12 @@ public partial class MainWindow : Window
             int checkedCount = group.Count(f => isIncluded(f) == true);
             bool? check = checkedCount == 0 ? false : checkedCount == group.Length ? true : null;
             rows.Add(new(null, name, $"{group.Length} {(group.Length == 1 ? "file" : "files")}", "",
-                regular, new(1, 0, 0, 0), check, group.Any(file => !file.IsConflicted), name, name));
+                regular, new(0), check, group.Any(file => !file.IsConflicted), name, name));
             foreach (var file in group)
             {
                 var tone = file.IsConflicted || file.Index == 'D' || file.Worktree == 'D' ? red : file.IsUntracked || file.Index == 'A' ? green : blue;
                 rows.Add(new(file, Path.GetFileName(file.Path), Path.GetDirectoryName(file.Path) ?? "",
-                    FileKinds.Badge(file.Path), tone, new(14, 0, 0, 0), isIncluded(file),
+                    FileKinds.Badge(file.Path), tone, new(16, 0, 0, 0), isIncluded(file),
                     !file.IsConflicted, file.Path, name));
             }
         }
@@ -618,7 +639,7 @@ public partial class MainWindow : Window
     private void ToggleSidebar(string panel)
     {
         if (active is null) return;
-        if (SidebarWidth.ActualWidth >= 180) rememberedSidebar = SidebarWidth.ActualWidth;
+        if (SidebarWidth.ActualWidth >= 224) rememberedSidebar = SidebarWidth.ActualWidth;
         sidebar = sidebar == panel ? null : panel;
         ApplySidebar();
         if (sidebar == "project" && ProjectTree.ItemsSource is null) PopulateProjectTree();
@@ -626,6 +647,7 @@ public partial class MainWindow : Window
 
     private void ApplySidebar()
     {
+        SidebarWidth.MinWidth = sidebar is null ? 0 : 224;
         SidebarWidth.Width = new GridLength(sidebar is null ? 0 : rememberedSidebar);
         SidebarGutter.Width = new GridLength(sidebar is null ? 0 : 6);
         SideCard.Visibility = sidebar is null ? Visibility.Collapsed : Visibility.Visible;
@@ -704,8 +726,7 @@ public partial class MainWindow : Window
             var rows = new List<BranchRow> { new("All branches", null, null), new("HEAD (current)", null, "HEAD") };
             rows.AddRange(refs.OrderBy(reference => reference.Kind)
                 .ThenByDescending(reference => target.FavoriteRefs.Contains(reference.FullName))
-                .Select(reference => new BranchRow($"{(target.FavoriteRefs.Contains(reference.FullName) ? "★ " : reference.IsCurrent ? "● " : "   ")}{reference.Name}" +
-                (reference.Ahead == 0 ? "" : $"  ↗{reference.Ahead}") + (reference.Behind == 0 ? "" : $"  ↙{reference.Behind}"), reference, reference.FullName)));
+                .Select(reference => new BranchRow(reference.Name, reference, reference.FullName, target.FavoriteRefs.Contains(reference.FullName))));
             switching = true;
             var grouped = new ListCollectionView(rows);
             grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(BranchRow.Group)));
@@ -991,23 +1012,32 @@ public partial class MainWindow : Window
 
     private PushPreview? ShowPushPreview(WorkspaceState target, RepositoryStatus snapshot, IReadOnlyList<string> remotes)
     {
-        var dialog = new Window
-        {
-            Owner = this, Title = "Push Commits", Width = 580, Height = 410, MinWidth = 400, MinHeight = 310,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ShowInTaskbar = false, Background = (Brush)FindResource("Panel"), Foreground = (Brush)FindResource("Text")
-        };
-        var body = new DockPanel { Margin = new(15) };
-        var route = new StackPanel { Margin = new(0, 0, 0, 9) };
+        var (dialog, result) = CreatePushPreviewDialog(target, snapshot, remotes);
+        return dialog.ShowDialog() == true ? result() : null;
+    }
+
+    private (Window Dialog, Func<PushPreview?> Result) CreatePushPreviewDialog(
+        WorkspaceState target, RepositoryStatus snapshot, IReadOnlyList<string> remotes)
+    {
+        const string title = "Push Commits";
+        var dialog = CreateWorkbenchDialog(title, width: 580);
+        dialog.SizeToContent = SizeToContent.Manual;
+        dialog.ResizeMode = ResizeMode.CanResize;
+        dialog.Height = 410;
+        dialog.MinWidth = 400;
+        dialog.MinHeight = 320;
+        var body = new DockPanel { Margin = DialogPadding };
+        var route = new StackPanel { Margin = new(0, 0, 0, 14) };
         DockPanel.SetDock(route, Dock.Top); body.Children.Add(route);
+        route.Children.Add(CreateDialogHeading(title));
         var destination = new TextBlock
         {
-            FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis
+            Margin = new(0, 8, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis
         };
         route.Children.Add(destination);
         var remote = new ComboBox
         {
-            ItemsSource = remotes, MinWidth = 140, Margin = new(8, 0, 0, 0),
+            ItemsSource = remotes, MinWidth = 140, MinHeight = 32, Margin = new(8, 0, 0, 0),
             SelectedItem = remotes.Contains("origin") ? "origin" : remotes.FirstOrDefault()
         };
         System.Windows.Automation.AutomationProperties.SetName(remote, "Push remote");
@@ -1018,15 +1048,26 @@ public partial class MainWindow : Window
             remoteRow.Children.Add(remote);
             route.Children.Add(remoteRow);
         }
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 8, 0, 0) };
-        var cancel = new Button { Content = "Cancel", IsCancel = true, MinWidth = 76 };
-        var confirm = new Button { Content = "Push", IsDefault = true, IsEnabled = false, MinWidth = 76, Style = (Style)FindResource("Outlined") };
-        buttons.Children.Add(cancel); buttons.Children.Add(confirm);
+        var (buttons, _, confirm) = CreateDialogActions("Push");
+        buttons.Margin = new(0, 12, 0, 0);
+        confirm.IsDefault = true;
+        confirm.IsEnabled = false;
         DockPanel.SetDock(buttons, Dock.Bottom); body.Children.Add(buttons);
         var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("Muted"), Margin = new(0, 6, 0, 0) };
         System.Windows.Automation.AutomationProperties.SetLiveSetting(note, System.Windows.Automation.AutomationLiveSetting.Polite);
-        DockPanel.SetDock(note, Dock.Bottom); body.Children.Add(note);
-        var commits = new ListBox();
+        var noteArea = new ScrollViewer
+        {
+            Content = note, MinHeight = 24, MaxHeight = 64,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+        DockPanel.SetDock(noteArea, Dock.Bottom); body.Children.Add(noteArea);
+        var commits = new ListBox
+        {
+            Background = (Brush)FindResource("Control"), Foreground = (Brush)FindResource("Text"),
+            BorderBrush = (Brush)FindResource("Stroke"),
+            BorderThickness = new(1), Padding = new(5)
+        };
         ScrollViewer.SetHorizontalScrollBarVisibility(commits, ScrollBarVisibility.Disabled);
         System.Windows.Automation.AutomationProperties.SetName(commits, "Outgoing commits");
         body.Children.Add(commits);
@@ -1078,7 +1119,7 @@ public partial class MainWindow : Window
         remote.SelectionChanged += async (_, _) => await LoadAsync();
         dialog.Closed += (_, _) => { request?.Cancel(); request?.Dispose(); };
         confirm.Click += (_, _) => { if (loaded?.CanPush == true) dialog.DialogResult = true; };
-        return dialog.ShowDialog() == true ? loaded : null;
+        return (dialog, () => loaded);
     }
 
     private async void CommitOnly(object sender, RoutedEventArgs e) => await MakeCommitAsync(false);
@@ -1632,6 +1673,8 @@ public partial class MainWindow : Window
         }
 
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        WindowAppearance.VerifyCaption(this);
+        if (!large && screenshot is not null) CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".welcome.png"));
         var emptyMemory = Memory();
         var clock = Stopwatch.StartNew();
         await OpenPathAsync(repo);
@@ -1663,6 +1706,8 @@ public partial class MainWindow : Window
         if (large && history.Count < 600) throw new InvalidOperationException("The long-history fixture did not paginate.");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         var historyMemory = Memory();
+        VerifyWorkbenchAlignment();
+        VerifyHistoryLayout();
         if (screenshot is not null) CaptureSmokeWindow(screenshot);
         bool editAndUndo = false;
         bool npmScriptRan = false;
@@ -1679,6 +1724,8 @@ public partial class MainWindow : Window
             if (HistoryList.ActualWidth < 175 || ChangesList.ActualHeight < 60 || DiffLeft.ActualWidth < 125 || DiffRight.ActualWidth < 125 ||
                 ReleaseUpdateButton.TranslatePoint(new Point(), Workbench).Y >= TerminalButton.TranslatePoint(new Point(), Workbench).Y)
                 throw new InvalidOperationException("The compact workbench layout is unusable.");
+            VerifyWorkbenchAlignment();
+            VerifyHistoryLayout();
             if (screenshot is not null) CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".compact.png"));
             ReleaseUpdateButton.Visibility = Visibility.Collapsed;
             Width = previousWidth;
@@ -1687,6 +1734,15 @@ public partial class MainWindow : Window
             if (BranchList.Items.Count != 1) throw new InvalidOperationException("Branch search did not filter the tree.");
             BranchSearch.Clear();
             await RunGitParitySmokeAsync(target, screenshot is null ? null : Path.Combine(Path.GetDirectoryName(screenshot)!, "branch-comparison.png"));
+            if (screenshot is not null)
+            {
+                ToggleDiffLayout(this, new RoutedEventArgs());
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".unified.png"));
+                ToggleDiffLayout(this, new RoutedEventArgs());
+                await ShowActionPicker(search: true, screenshot: Path.ChangeExtension(screenshot, ".actions.png"));
+                await VerifyProjectTabsAsync(target, screenshot);
+            }
             string oversized = Path.Combine(target.Git.Root, "preview-smoke.txt");
             try
             {
@@ -1701,6 +1757,16 @@ public partial class MainWindow : Window
             string path = Path.Combine(target.Git.Root, untracked.Path);
             await OpenEditorAsync(untracked.Path);
             if (fileBuffer is null) throw new InvalidOperationException("The selected file did not open for editing.");
+            if (screenshot is not null)
+            {
+                ToggleSidebar("project");
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                if (!ProjectPanel.IsVisible || ProjectTree.Items.Count != 1)
+                    throw new InvalidOperationException("The Project tree did not share the workbench with the file editor.");
+                VerifyWorkbenchAlignment();
+                CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".project-editor.png"));
+                ToggleSidebar("commit");
+            }
             const string line = "Autosave smoke test.\n";
             Editor.AppendText(line);
             await Task.Delay(TimeSpan.FromMilliseconds(850));
@@ -1739,6 +1805,7 @@ public partial class MainWindow : Window
                 && view.GetVisibleScreenText().Contains("npm exited with code 0.", StringComparison.Ordinal);
             if (!terminalDockRestored)
                 throw new InvalidOperationException("The terminal did not preserve its view and dock height.");
+            VerifyWorkbenchAlignment();
             terminalMemory = Memory();
             if (screenshot is not null)
                 CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".terminal.png"));
@@ -1754,6 +1821,42 @@ public partial class MainWindow : Window
             memory = new { empty = emptyMemory, repository = repositoryMemory, diff = diffMemory, history = historyMemory, terminal = terminalMemory },
             architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString()
         }, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private void VerifyWorkbenchAlignment()
+    {
+        Point Position(FrameworkElement element) => element.TranslatePoint(new Point(), this);
+        double Center(FrameworkElement element) => Position(element).Y + element.ActualHeight / 2;
+        if (CommitPanel.IsVisible && (Math.Abs(Position(CommitHeading).X - Position(CommitMessage).X) > 1 ||
+            (DiffPanel.IsVisible && Math.Abs(Center(CommitHeading) - Center(DiffTitle)) > 1)))
+            throw new InvalidOperationException("The Commit form and panel headers do not share their alignment.");
+        if (ProjectPanel.IsVisible && EditorPanel.IsVisible && Math.Abs(Center(ProjectHeading) - Center(EditorTitle)) > 1)
+            throw new InvalidOperationException("The Project and editor headers do not share a baseline.");
+        if (DiffPanel.IsVisible && !IsUnified && (Math.Abs(Position(DiffTitle).X - Position(BeforeLabel).X) > 1 ||
+            Math.Abs(Center(BeforeLabel) - Center(AfterLabel)) > 1))
+            throw new InvalidOperationException("The diff columns do not share their alignment.");
+        if (TerminalPanel.IsVisible && Math.Abs(Center(TerminalHeading) - Center(TerminalPicker)) > 1)
+            throw new InvalidOperationException("The Terminal heading and session controls are not centered.");
+    }
+
+    private async Task VerifyProjectTabsAsync(WorkspaceState target, string screenshot)
+    {
+        var secondary = Path.Combine(Path.GetDirectoryName(target.Git.Root)!, "Release operations dashboard");
+        await OpenPathAsync(secondary);
+        if (active is not { } other || ReferenceEquals(target, other) || ProjectTabs.Children.Count != 2)
+            throw new InvalidOperationException("The second project did not open in a tab.");
+
+        var firstTab = ProjectTabs.Children[0];
+        var secondTab = ProjectTabs.Children[1];
+        await ActivateAsync(target);
+        await ActivateAsync(other);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        if (!ReferenceEquals(firstTab, ProjectTabs.Children[0]) || !ReferenceEquals(secondTab, ProjectTabs.Children[1]))
+            throw new InvalidOperationException("Switching projects rebuilt the tab bar.");
+        CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".projects.png"));
+        await CloseTabAsync(other);
+        if (!ReferenceEquals(active, target))
+            throw new InvalidOperationException("Closing a tab did not restore the previous project.");
     }
 
     private void CaptureSmokeWindow(string fileName) => CaptureSmokeSurface(this, fileName);

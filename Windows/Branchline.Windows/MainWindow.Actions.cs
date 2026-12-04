@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Branchline.Windows;
 
@@ -11,30 +12,33 @@ public partial class MainWindow
     private sealed record WorkbenchAction(string Name, string Description, string Shortcut, bool Enabled, Func<Task> Run,
         bool GuideOnly = false);
 
-    private async Task ShowActionPicker(bool search, bool shortcutsOnly = false)
+    private async Task ShowActionPicker(bool search, bool shortcutsOnly = false, string? screenshot = null)
     {
         string title = shortcutsOnly ? "Keyboard Shortcuts" : search ? "Find Action" : "VCS Operations";
         string prompt = shortcutsOnly ? "Action or shortcut" : "Search actions";
         var actions = WorkbenchActions();
         var panel = (Brush)FindResource("Panel");
-        var text = (Brush)FindResource("Text");
         var muted = (Brush)FindResource("Muted");
-        var dialog = new Window
-        {
-            Owner = this, Title = title, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Width = 530, Height = 455, MinWidth = 390, MinHeight = 255,
-            MaxHeight = SystemParameters.WorkArea.Height, Background = panel, Foreground = text,
-            FontFamily = FontFamily, FontSize = FontSize, UseLayoutRounding = true
-        };
-        var body = new DockPanel { Margin = new Thickness(12) };
-        var field = new TextBox { MinHeight = 32, Padding = new Thickness(9, 6, 9, 6) };
+        var dialog = CreateWorkbenchDialog(title, width: 530);
+        dialog.SizeToContent = SizeToContent.Manual;
+        dialog.ResizeMode = ResizeMode.CanResize;
+        dialog.Height = 455;
+        dialog.MinWidth = 390;
+        dialog.MinHeight = 255;
+        dialog.MaxHeight = SystemParameters.WorkArea.Height;
+        var body = new DockPanel { Margin = DialogPadding };
+        var heading = CreateDialogHeading(title);
+        heading.Margin = new Thickness(0, 0, 0, 12);
+        DockPanel.SetDock(heading, Dock.Top);
+        body.Children.Add(heading);
+        var field = new TextBox { MinHeight = 32, Padding = new Thickness(8, 6, 8, 6) };
         AutomationProperties.SetName(field, prompt);
         var hint = new TextBlock
         {
             Text = prompt, Foreground = muted, IsHitTestVisible = false,
-            Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
+            Margin = new Thickness(9, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center
         };
-        var searchBox = new Grid { Margin = new Thickness(0, 0, 0, 7) };
+        var searchBox = new Grid { Margin = new Thickness(0, 0, 0, 8) };
         searchBox.Children.Add(field);
         searchBox.Children.Add(hint);
         body.Children.Add(searchBox);
@@ -74,7 +78,7 @@ public partial class MainWindow
                 {
                     var keys = new TextBlock
                     {
-                        Text = action.Shortcut, Foreground = muted, Margin = new Thickness(16, 0, 5, 0),
+                        Text = action.Shortcut, Foreground = muted, Margin = new Thickness(16, 0, 4, 0),
                         VerticalAlignment = VerticalAlignment.Center
                     };
                     DockPanel.SetDock(keys, Dock.Right);
@@ -131,6 +135,14 @@ public partial class MainWindow
         };
 
         Filter();
+        if (screenshot is not null)
+        {
+            dialog.Show();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            CaptureSmokeSurface(dialog, screenshot);
+            dialog.Close();
+            return;
+        }
         dialog.ShowDialog();
         if (chosen is not null) await RunWorkbenchActionAsync(chosen);
     }

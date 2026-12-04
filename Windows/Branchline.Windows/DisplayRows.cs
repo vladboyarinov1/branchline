@@ -9,9 +9,11 @@ namespace Branchline.Windows;
 public sealed record ChangeRow(FileChange? File, string Title, string Detail, string Type,
     Brush Tone, Thickness Indent, bool? Included, bool CanInclude, string Hint, string? Group = null);
 
-public sealed record BranchRow(string Title, GitRef? Reference, string? Revision)
+public sealed record BranchRow(string Title, GitRef? Reference, string? Revision, bool IsFavorite = false)
 {
     public string Group => Reference?.Kind switch { GitRefKind.Local => "Local", GitRefKind.Remote => "Remote", GitRefKind.Tag => "Tags", _ => "" };
+    public string AheadLabel => Reference is { Ahead: > 0 } branch ? $"↗{branch.Ahead}" : "";
+    public string BehindLabel => Reference is { Behind: > 0 } branch ? $"↙{branch.Behind}" : "";
 }
 
 public sealed record HistoryRow(CommitEntry Commit, int Lane, int PreviousLength, int NextLength,
