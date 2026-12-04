@@ -23,13 +23,17 @@ function Wait-Until($Seconds, $Message, [scriptblock] $Probe) {
     throw $Message
 }
 
-function Find-Control([Diagnostics.Process] $Process, [string] $Name) {
+function Find-Control([Diagnostics.Process] $Process, [string] $Identifier, [switch] $ById) {
     $Process.Refresh()
     if ($Process.HasExited -or $Process.MainWindowHandle -eq [IntPtr]::Zero) { return }
     try {
         $window = [Windows.Automation.AutomationElement]::FromHandle($Process.MainWindowHandle)
-        $condition = [Windows.Automation.PropertyCondition]::new(
-            [Windows.Automation.AutomationElement]::NameProperty, $Name)
+        $property = if ($ById) {
+            [Windows.Automation.AutomationElement]::AutomationIdProperty
+        } else {
+            [Windows.Automation.AutomationElement]::NameProperty
+        }
+        $condition = [Windows.Automation.PropertyCondition]::new($property, $Identifier)
         $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
     }
     catch [Windows.Automation.ElementNotAvailableException] { }
@@ -80,7 +84,8 @@ try {
     $old = Start-Process -FilePath $exe -ArgumentList "`"$fixture`"" -PassThru
     $null = Wait-Until 25 'The simulated predecessor did not open the fixture.' { Find-Control $old $fixtureName }
     $updateButton = Wait-Until 45 "The updater did not offer Branchline $ExpectedVersion." {
-        Find-Control $old "Update Branchline to $($ExpectedVersion.ToString(3))"
+        $candidate = Find-Control $old 'BranchlineReleaseUpdate' -ById
+        if ($candidate -and $candidate.Current.IsEnabled -and !$candidate.Current.IsOffscreen) { $candidate }
     }
     $invoke = $updateButton.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
     $invoke.Invoke()

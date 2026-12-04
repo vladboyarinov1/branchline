@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Automation;
 
 namespace Branchline.Windows;
 
@@ -19,13 +18,8 @@ public partial class MainWindow
             if (closing) return;
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
             availableRelease = await AppUpdater.CheckAsync(timeout.Token);
-            if (availableRelease is { } release && !closing)
-            {
-                string label = $"Update Branchline to {release.Version}";
-                AutomationProperties.SetName(ReleaseUpdateButton, label);
-                ReleaseUpdateButton.ToolTip = label;
+            if (availableRelease is not null && !closing)
                 ReleaseUpdateButton.Visibility = Visibility.Visible;
-            }
         }
         catch (Exception) { /* GitHub may be temporarily offline. */ }
     }
@@ -42,11 +36,11 @@ public partial class MainWindow
         string? staged = null;
         try
         {
-            SetStatus($"Downloading Branchline {release.Version}…");
+            SetStatus("Downloading update…");
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             IProgress<int> progress = new Progress<int>(value =>
             {
-                if (!closing) SetStatus($"Downloading Branchline {release.Version} · {value}%");
+                if (!closing) SetStatus($"Downloading update · {value}%");
             });
             staged = await Task.Run(() => AppUpdater.StageAsync(release, progress, timeout.Token));
             if (closing || operation is not null) throw new InvalidOperationException("Finish the Git operation and try the update again.");

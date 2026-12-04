@@ -23,7 +23,8 @@ struct BranchlineApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1360, height: 850)
         .commands {
-            CommandGroup(after: .appInfo) {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Branchline") { showAbout() }
                 Button("Check for Updates…") { Task { await updates.check(interactive: true) } }
                     .disabled(updates.busy)
             }
@@ -98,6 +99,15 @@ struct BranchlineApp: App {
             }
         }
     }
+    private func showAbout() {
+        let panel = NSAlert()
+        panel.messageText = "Branchline"
+        panel.informativeText = "A lightweight Git client for macOS and Windows."
+        panel.addButton(withTitle: "OK")
+        if let window = NSApplication.shared.keyWindow { panel.beginSheetModal(for: window) }
+        else { _ = panel.runModal() }
+    }
+
     private func gitCommand(_ title: String, action: RepositoryCommand, shortcut: KeyboardShortcut) -> some View {
         Button(title) { desk.active?.send(action) }
             .keyboardShortcut(shortcut)

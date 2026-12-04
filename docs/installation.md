@@ -29,7 +29,7 @@ The GitHub build is ad-hoc signed and has no Apple notarization. macOS may ask y
 
 ## Updates
 
-Install version 1.0.22 or later once using the directions above. When a newer version is available, click the download button above Terminal. Branchline checks the package before installing it and reopens your workspace. Project settings and commit drafts are stored separately.
+If your copy predates in-app updates, install the latest build once using the directions above. When a newer version is available, click the download button above Terminal. Branchline checks the package before installing it and reopens your workspace. Project settings and commit drafts are stored separately.
 
 For a Homebrew-managed install, use the [cask upgrade command](#homebrew).
 

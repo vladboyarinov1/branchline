@@ -44,6 +44,7 @@
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
           <Button x:Name="ReleaseUpdateButton" Click="InstallReleaseUpdate" Style="{StaticResource RailButton}" Visibility="Collapsed"
+                  AutomationProperties.AutomationId="BranchlineReleaseUpdate"
                   ToolTip="Update Branchline" AutomationProperties.Name="Update Branchline">
             <Path Data="M 11,2 L 11,13 M 6,8 L 11,13 L 16,8 M 4,14 L 4,19 L 18,19 L 18,14"
                   Stroke="{StaticResource Accent}" StrokeThickness="1.7" StrokeLineJoin="Round" Width="18" Height="18" Stretch="Uniform"/>

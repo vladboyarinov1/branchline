@@ -222,7 +222,7 @@ final class AppUpdateController {
     private var lastCheck = Date.distantPast
 
     var title: String? {
-        release.map { busy ? "Preparing Branchline \($0.version)…" : "Update Branchline to \($0.version)" }
+        release.map { _ in busy ? "Preparing update…" : "Update Branchline" }
     }
 
     func check(interactive: Bool = false) async {

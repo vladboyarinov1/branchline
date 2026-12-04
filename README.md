@@ -12,7 +12,7 @@ I built Branchline for the part of coding that comes after the edits. Whether yo
 
 ## Small by design
 
-Branchline loads history in pages and opens diffs on demand. On an Apple Silicon Mac, version 1.0.20 used about 53 MiB of physical memory at idle with the sample repository open and the terminal closed.
+Branchline loads history in pages and opens diffs on demand.
 
 ## What you can do
 
@@ -32,7 +32,7 @@ On Windows, install Git for Windows and the .NET 10 Desktop Runtime for your arc
 
 Open a repository with `⌘O` on Mac or `Ctrl+O` on Windows. You can also drag a folder into the window or click **Open Demo** to try a sample repository. Find more shortcuts in the [macOS user guide](docs/usage.md) and [Windows guide](Windows/README.md), or follow the [guide to reviewing changes from coding agents](https://vladboyarinov1.github.io/branchline/review-codex-changes/).
 
-Starting with 1.0.22, the update button above Terminal appears when a newer release is available. See the [installation guide](docs/installation.md#updates) for details.
+The update button above Terminal appears when a newer release is available. See the [installation guide](docs/installation.md#updates) for details.
 
 ## Build from source
 

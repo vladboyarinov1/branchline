@@ -3,8 +3,8 @@
 Each release uses one Git commit and the same version on macOS, Windows x64, and Windows ARM64.
 
 1. Make the change on each platform it affects. Run its tests and review the Windows smoke screenshots when the interface changes.
-2. Set the next version in `VERSION` and merge to `main`. Create and push a matching tag, such as `v1.0.22`, on that commit.
-3. Run **Release packages** in GitHub Actions for that tag with **Create a GitHub draft release** enabled. From a terminal, use `gh workflow run release.yml --ref v1.0.22 -f create_draft=true`.
+2. Set the next version in `VERSION` and merge to `main`. Create and push a matching tag on that commit. Regular commits can keep the current release version.
+3. Run **Release packages** in GitHub Actions for that tag with **Create a GitHub draft release** enabled. From a terminal, use `gh workflow run release.yml --ref "v$(cat VERSION)" -f create_draft=true`.
 4. Review the logs, release notes, and artifacts. Publish the release from GitHub after checking the draft.
 
 To build candidates without creating a draft, run the workflow on a branch with the draft option off. App and packaging changes on `windows-preview` also run this build. Download all three packages and the manifest from the workflow run.
