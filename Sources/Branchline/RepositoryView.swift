@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RepositoryView<ProjectTabs: View>: View {
     @Bindable var workspace: Workspace
+    let workspaceTabs: WorkspaceTabs?
     let projectTabs: ProjectTabs
     @State private var sheet: ActionSheet?
     @State private var loadingRemotes = false
@@ -20,8 +21,9 @@ struct RepositoryView<ProjectTabs: View>: View {
     @State private var dockDragHeight: CGFloat?
     @FocusState private var changesFocused: Bool
 
-    init(workspace: Workspace, @ViewBuilder projectTabs: () -> ProjectTabs) {
+    init(workspace: Workspace, workspaceTabs: WorkspaceTabs? = nil, @ViewBuilder projectTabs: () -> ProjectTabs) {
         self.workspace = workspace
+        self.workspaceTabs = workspaceTabs
         self.projectTabs = projectTabs()
     }
 
@@ -165,6 +167,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                 GitGlyph.commit.glyph(size: 16)
             }
             Spacer(minLength: 0)
+            if let workspaceTabs { ReleaseUpdateButton(desk: workspaceTabs) }
             tool("Terminal", active: terminalVisible, shortcut: GitKeymap.terminal, action: { handle(.terminal) }) {
                 Image(systemName: "terminal")
             }

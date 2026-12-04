@@ -6,7 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="VirtualTerminal" Version="1.12.0" />
     <Compile Include="../Branchline.Windows/TerminalSession.cs" Link="TerminalSession.cs" />
-    <Compile Include="../Branchline.Windows/TerminalTranscript.cs" Link="TerminalTranscript.cs" />
+    <Compile Include="../Branchline.Windows/TerminalDisplaySession.cs" Link="TerminalDisplaySession.cs" />
   </ItemGroup>
 </Project>

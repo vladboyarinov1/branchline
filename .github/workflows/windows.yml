@@ -1,4 +1,4 @@
-name: Windows preview
+name: Windows builds
 
 on:
   push:
@@ -9,22 +9,25 @@ on:
       - Windows/**
       - .github/workflows/windows.yml
       - LICENSE
+      - VERSION
   pull_request:
     paths:
       - Windows/**
       - .github/workflows/windows.yml
       - LICENSE
+      - VERSION
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: windows-${{ github.ref }}
+  group: windows-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  preview:
+  build:
     name: Windows ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 18
@@ -52,7 +55,7 @@ jobs:
         shell: pwsh
         run: dotnet run --project Windows/Branchline.Core.Tests/Branchline.Core.Tests.csproj -c Release
 
-      - name: Build and package preview
+      - name: Build and package
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -73,6 +76,13 @@ jobs:
           $exe = Join-Path $install 'Branchline/Branchline.exe'
           & ./Windows/Scripts/Test-WindowsPreview.ps1 -ExecutablePath $exe -OutputDirectory (Join-Path $preview 'smoke')
 
+      - name: Test restart and replacement from the update ZIP
+        shell: pwsh
+        run: |
+          $preview = Join-Path $env:RUNNER_TEMP 'branchline-preview'
+          $package = Join-Path $preview 'Branchline-Windows-${{ matrix.arch }}.zip'
+          & ./Windows/Scripts/Test-WindowsUpdater.ps1 -PackagePath $package
+
       - name: Test integrated terminal on Windows
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -85,10 +95,12 @@ jobs:
           name: Branchline-Windows-${{ matrix.arch }}-smoke
           path: ${{ runner.temp }}/branchline-preview/smoke/
           if-no-files-found: ignore
+          overwrite: true
 
-      - name: Upload preview ZIP
+      - name: Upload Windows ZIP
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Branchline-Windows-${{ matrix.arch }}
           path: ${{ runner.temp }}/branchline-preview/Branchline-Windows-${{ matrix.arch }}.zip
           if-no-files-found: error
+          overwrite: true

@@ -108,13 +108,19 @@ public sealed partial class GitRepository
     public Task<IReadOnlyList<CommitEntry>> HistoryAsync(string? revision, int offset, int count,
         CancellationToken token = default) => HistoryAsync(revision, offset, count, null, null, token);
 
-    public async Task<IReadOnlyList<CommitEntry>> HistoryAsync(string? revision, int offset, int count,
+    public Task<IReadOnlyList<CommitEntry>> HistoryAsync(string? revision, int offset, int count,
         string? search, string? author, CancellationToken token = default)
+        => HistoryAsync(revision, offset, count, search, author, null, token);
+
+    public async Task<IReadOnlyList<CommitEntry>> HistoryAsync(string? revision, int offset, int count,
+        string? search, string? author, string? path, CancellationToken token = default)
     {
         var args = new List<string> { "log", "--topo-order", "--no-show-signature", "--decorate=short", "-z",
             $"--format={CommitFormat}", $"--skip={Math.Max(0, offset)}", $"--max-count={Math.Clamp(count, 0, 1_000)}" };
+        if (path is not null) args.Insert(0, "--literal-pathspecs");
         if (!string.IsNullOrWhiteSpace(author)) args.AddRange(["--fixed-strings", "--regexp-ignore-case", $"--author={author.Trim()}"]);
 
+        string[] scope = revision is null ? ["--exclude=refs/stash", "--all"] : ["--end-of-options", CheckRevision(revision)];
         var query = search?.Trim();
         if (query is { Length: >= 4 and <= 64 } && query.All(Uri.IsHexDigit) &&
             await TryCommitHashAsync(query, token).ConfigureAwait(false) is { } hash)
@@ -122,13 +128,22 @@ public sealed partial class GitRepository
             if (revision is null || (await ReadAsync(["merge-base", "--is-ancestor", hash, CheckRevision(revision)], token,
                 allowed: [1, 128]).ConfigureAwait(false)).ExitCode == 0)
             {
-                if (offset > 0) return [];
+                if (offset > 0 || count <= 0) return [];
+                if (path is not null)
+                {
+                    var lineage = await ReadAsync(["--literal-pathspecs", "log", "--follow", "--topo-order", "--no-show-signature",
+                        "-z", "--format=%H", .. scope, $"{hash}^!", "--", path], token).ConfigureAwait(false);
+                    if (!Records(lineage.Text).Contains(hash, StringComparer.Ordinal)) return [];
+                }
                 args.AddRange(["--no-walk", "--end-of-options", hash, "--"]);
                 return ParseCommits((await ReadAsync(args, token).ConfigureAwait(false)).Text);
             }
         }
         if (!string.IsNullOrEmpty(query)) args.AddRange(["--fixed-strings", "--regexp-ignore-case", $"--grep={query}"]);
-        args.AddRange(revision is null ? ["--exclude=refs/stash", "--all", "--"] : ["--end-of-options", CheckRevision(revision), "--"]);
+        if (path is not null) args.Add("--follow");
+        args.AddRange(scope);
+        args.Add("--");
+        if (path is not null) args.Add(path);
         var result = await ReadAsync(args, token, allowed: revision == "HEAD" ? [128] : []).ConfigureAwait(false);
         if (result.ExitCode == 128)
         {
@@ -142,7 +157,12 @@ public sealed partial class GitRepository
     {
         var result = await ReadAsync(["show", "--format=", "--name-status", "-z", "--diff-merges=first-parent",
                 .. DiffOptions, "--end-of-options", CheckRevision(hash), "--"], token).ConfigureAwait(false);
-        var records = Records(result.Text);
+        return ParseChangedFiles(result.Text);
+    }
+
+    private static IReadOnlyList<FileChange> ParseChangedFiles(string output)
+    {
+        var records = Records(output);
         var files = new List<FileChange>();
         for (var index = 0; index < records.Length;)
         {
@@ -171,7 +191,7 @@ public sealed partial class GitRepository
         string? revision = null, CancellationToken token = default)
     {
         var paths = ChangePaths(change);
-        string[] options = [.. DiffOptions, "--src-prefix=a/", "--dst-prefix=b/", "--unified=3", "--no-color-moved"];
+        var options = PatchOptions;
         if ((source == DiffSource.Unstaged && change.IsUntracked) ||
             (source == DiffSource.Working && change.IsUntracked && !change.IsStaged))
             return await NewFileDiffAsync(change, options, token).ConfigureAwait(false);
@@ -209,6 +229,8 @@ public sealed partial class GitRepository
         }
         return result.Text;
     }
+
+    private static readonly string[] PatchOptions = [.. DiffOptions, "--src-prefix=a/", "--dst-prefix=b/", "--unified=3", "--no-color-moved"];
 
     private async Task<string> NewFileDiffAsync(FileChange change, string[] options, CancellationToken token)
     {

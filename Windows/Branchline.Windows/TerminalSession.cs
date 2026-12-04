@@ -14,9 +14,9 @@ public sealed class TerminalSession : IAsyncDisposable
     private readonly SafeFileHandle output;
     private readonly WaitHandle processExited;
     private readonly RegisteredWaitHandle exitRegistration;
-    private readonly Channel<string> outputQueue = Channel.CreateBounded<string>(
+    private readonly Channel<byte[]> outputQueue = Channel.CreateBounded<byte[]>(
         new BoundedChannelOptions(32) { SingleReader = true, SingleWriter = true });
-    private readonly Channel<string> inputQueue = Channel.CreateBounded<string>(
+    private readonly Channel<ReadOnlyMemory<byte>> inputQueue = Channel.CreateBounded<ReadOnlyMemory<byte>>(
         new BoundedChannelOptions(32) { SingleReader = true });
     private readonly CancellationTokenSource stopOutputBackpressure = new();
     private readonly object lifecycle = new();
@@ -107,10 +107,13 @@ public sealed class TerminalSession : IAsyncDisposable
         }
     }
 
-    public IAsyncEnumerable<string> ReadOutputAsync(CancellationToken cancellationToken = default)
+    public IAsyncEnumerable<byte[]> ReadOutputAsync(CancellationToken cancellationToken = default)
         => outputQueue.Reader.ReadAllAsync(cancellationToken);
 
     public ValueTask WriteAsync(string input, CancellationToken cancellationToken = default)
+        => WriteAsync(Encoding.UTF8.GetBytes(input), cancellationToken);
+
+    internal ValueTask WriteAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken = default)
         => inputQueue.Writer.WriteAsync(input, cancellationToken);
 
     public void Resize(int columns, int rows)
@@ -134,9 +137,7 @@ public sealed class TerminalSession : IAsyncDisposable
         Exception? error = null;
         try
         {
-            var decoder = Encoding.UTF8.GetDecoder();
             var buffer = new byte[4096];
-            var characters = new char[Encoding.UTF8.GetMaxCharCount(buffer.Length)];
             while (true)
             {
                 if (!Native.ReadFile(output, buffer, buffer.Length, out int bytesRead, 0))
@@ -148,13 +149,11 @@ public sealed class TerminalSession : IAsyncDisposable
 
                 // A zero-byte record on an open pipe is different from a broken pipe.
                 if (bytesRead == 0) continue;
-                var count = decoder.GetChars(buffer, 0, bytesRead, characters, 0, flush: false);
-                if (count == 0) continue;
-                var text = new string(characters, 0, count);
-                if (outputQueue.Writer.TryWrite(text)) continue;
+                var chunk = buffer.AsSpan(0, bytesRead).ToArray();
+                if (outputQueue.Writer.TryWrite(chunk)) continue;
                 try
                 {
-                    outputQueue.Writer.WriteAsync(text, stopOutputBackpressure.Token)
+                    outputQueue.Writer.WriteAsync(chunk, stopOutputBackpressure.Token)
                         .AsTask().GetAwaiter().GetResult();
                 }
                 catch (OperationCanceledException) when (stopOutputBackpressure.IsCancellationRequested)
@@ -182,10 +181,10 @@ public sealed class TerminalSession : IAsyncDisposable
         {
             while (inputQueue.Reader.WaitToReadAsync().AsTask().GetAwaiter().GetResult())
             {
-                while (inputQueue.Reader.TryRead(out var text))
+                while (inputQueue.Reader.TryRead(out var chunk))
                 {
                     if (stopOutputBackpressure.IsCancellationRequested) return;
-                    input.Write(Encoding.UTF8.GetBytes(text));
+                    input.Write(chunk.Span);
                     input.Flush();
                 }
             }

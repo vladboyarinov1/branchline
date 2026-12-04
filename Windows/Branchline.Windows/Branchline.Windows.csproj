@@ -7,10 +7,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>Branchline</AssemblyName>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../VERSION').Trim())</Version>
     <RootNamespace>Branchline.Windows</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Branchline.Core/Branchline.Core.csproj" />
+    <PackageReference Include="VirtualTerminal.WPF" Version="1.12.0" GeneratePathProperty="true" />
+    <None Include="$(PkgVirtualTerminal_WPF)/LICENSE.txt" Condition="'$(PkgVirtualTerminal_WPF)' != ''"
+          Link="VirtualTerminal-Apache-2.0.txt" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

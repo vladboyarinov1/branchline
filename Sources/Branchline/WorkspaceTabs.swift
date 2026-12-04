@@ -22,6 +22,10 @@ final class WorkspaceTabs {
 
     var active: Workspace? { tabs.first(where: { $0.id == activeID })?.loaded }
 
+    func reportUpdateFailure() {
+        notice = GitNotice(title: "Couldn't install the update", message: "The previous version reopened.")
+    }
+
     func restore() {
         guard !restored else { return }
         restored = true

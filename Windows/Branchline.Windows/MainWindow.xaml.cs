@@ -84,11 +84,15 @@ public partial class MainWindow : Window
         BeforeLabel.SizeChanged += (_, _) => UpdateDiffWidth();
         DiffSplitter.SizeChanged += (_, _) => UpdateDiffWidth();
         DiffRows.SizeChanged += (_, _) => UpdateDiffWidth();
-        TerminalOutput.SizeChanged += (_, _) => ResizeShell();
         historyDebounce.Tick += async (_, _) => { historyDebounce.Stop(); if (dock == "history") await ReloadHistoryAsync(); };
         saveDebounce.Tick += async (_, _) => { saveDebounce.Stop(); await SaveCurrentAsync(); };
         refreshDebounce.Tick += async (_, _) => { refreshDebounce.Stop(); await RefreshAsync(true); };
-        Activated += (_, _) => { if (!smokeMode && active is not null) ScheduleRefresh(); };
+        Activated += (_, _) =>
+        {
+            if (smokeMode) return;
+            if (active is not null) ScheduleRefresh();
+            StartReleaseCheck();
+        };
         Closing += CloseWindow;
     }
 
@@ -100,7 +104,7 @@ public partial class MainWindow : Window
             try
             {
                 var repository = await GitRepository.OpenAsync(root);
-                var state = new WorkspaceState(repository) { Draft = saved.Drafts.GetValueOrDefault(root, "") };
+                var state = CreateWorkspaceState(repository);
                 workspaces.Add(state);
             }
             catch (Exception ex) when (ex is GitException or IOException or InvalidOperationException or Win32Exception) { }
@@ -123,7 +127,7 @@ public partial class MainWindow : Window
             var project = workspaces.FirstOrDefault(w => StringComparer.OrdinalIgnoreCase.Equals(w.Git.Root, git.Root));
             if (project is null)
             {
-                project = new(git) { Draft = saved.Drafts.GetValueOrDefault(git.Root, "") };
+                project = CreateWorkspaceState(git);
                 workspaces.Add(project);
             }
             await ActivateAsync(project);
@@ -176,8 +180,10 @@ public partial class MainWindow : Window
         else SetDiffEmpty("Select a file to see its diff");
         switching = false;
         SetWorkspaceControls();
+        RefreshHistoryFilterControls();
         BuildTabs();
         if (workspace is null) return;
+        if (dock == "terminal") BindShell(workspace);
         StartWatcher(workspace);
         if (sidebar == "project") PopulateProjectTree();
         if (workspace.Status is not null) ApplyStatus(workspace, workspace.Status);
@@ -298,7 +304,7 @@ public partial class MainWindow : Window
         if (ReferenceEquals(active, state))
             await ActivateAsync(workspaces.Count == 0 ? null : workspaces[Math.Min(index, workspaces.Count - 1)]);
         BuildTabs();
-        foreach (var shell in state.Shells) await shell.Session.DisposeAsync();
+        foreach (var shell in state.Shells) await shell.CloseAsync();
     }
 
     private async void OpenRepository(object sender, RoutedEventArgs e)
@@ -543,6 +549,8 @@ public partial class MainWindow : Window
 
     private void ApplyDiffLayout()
     {
+        DiffLeft.MinWidth = IsUnified ? 0 : 132;
+        DiffRight.MinWidth = 132;
         DiffLeft.Width = new GridLength(IsUnified ? 0 : 1, IsUnified ? GridUnitType.Pixel : GridUnitType.Star);
         DiffRight.Width = new GridLength(1, GridUnitType.Star);
         BeforeLabel.Visibility = IsUnified ? Visibility.Collapsed : Visibility.Visible;
@@ -645,6 +653,7 @@ public partial class MainWindow : Window
         DockCard.Visibility = Visibility.Visible;
         HistoryPanel.Visibility = panel == "history" ? Visibility.Visible : Visibility.Collapsed;
         TerminalPanel.Visibility = panel == "terminal" ? Visibility.Visible : Visibility.Collapsed;
+        if (panel != "terminal") DetachTerminalView();
         SetActive(HistoryButton, panel == "history");
         SetActive(TerminalButton, panel == "terminal");
         if (panel == "history" && BranchList.ItemsSource is null) await ReloadHistoryAsync();
@@ -662,6 +671,7 @@ public partial class MainWindow : Window
         DockHeight.Height = new GridLength(0);
         DockGutter.Height = new GridLength(0);
         DockCard.Visibility = Visibility.Collapsed;
+        DetachTerminalView();
         SetActive(HistoryButton, false);
         SetActive(TerminalButton, false);
     }
@@ -669,7 +679,6 @@ public partial class MainWindow : Window
     private void RememberDockHeight(object sender, RoutedEventArgs e)
     {
         if (DockHeight.ActualHeight > 90) rememberedDock = DockHeight.ActualHeight;
-        ResizeShell();
     }
 
     private async Task ReloadHistoryAsync()
@@ -709,7 +718,7 @@ public partial class MainWindow : Window
     }
 
     private static Task<IReadOnlyList<CommitEntry>> ReadHistoryAsync(WorkspaceState target, int offset, string filter, CancellationToken token)
-        => target.Git.HistoryAsync(target.Revision, offset, PageSize + 1, filter, null, token);
+        => target.Git.HistoryAsync(target.Revision, offset, PageSize + 1, filter, target.HistoryAuthor, target.HistoryPath, token);
 
     private void AppendHistory(IReadOnlyList<CommitEntry> commits)
     {
@@ -796,6 +805,7 @@ public partial class MainWindow : Window
             var browse = new MenuItem { Header = "Browse Git Log" };
             browse.Click += async (_, _) => await OpenDockAsync("history");
             menu.Items.Add(browse);
+            AddBranchParityItems(menu, target);
             menu.Items.Add(new Separator());
             foreach (var reference in refs.Where(r => r.Kind == GitRefKind.Local).Take(120))
             {
@@ -814,11 +824,11 @@ public partial class MainWindow : Window
         if (sender is not ListBox list || e.OriginalSource is not DependencyObject source ||
             ItemsControl.ContainerFromElement(list, source) is not ListBoxItem row) return;
         row.IsSelected = true;
-        if (list == BranchList && row.DataContext is BranchRow { Reference: { IsCurrent: false } reference } && active is { } target)
+        if (list == BranchList && row.DataContext is BranchRow { Reference: { } reference } && active is { } target)
         {
-            var checkout = new MenuItem { Header = "Check out " + reference.Name };
-            checkout.Click += async (_, _) => await MutateAsync(t => target.Git.CheckoutAsync(reference, t), true);
-            row.ContextMenu = new ContextMenu { Items = { checkout } };
+            var menu = new ContextMenu();
+            AddBranchParityItems(menu, target, reference);
+            row.ContextMenu = menu;
         }
         else if (list == HistoryList && row.DataContext is HistoryRow item && active is { } historyProject)
         {
@@ -826,14 +836,9 @@ public partial class MainWindow : Window
             var copy = new MenuItem { Header = "Copy commit hash" };
             copy.Click += (_, _) => Clipboard.SetText(commit.Hash);
             var pick = new MenuItem { Header = "Cherry-Pick", IsEnabled = commit.Parents.Count <= 1 };
-            pick.Click += async (_, _) => await MutateAsync(t => historyProject.Git.CherryPickAsync(commit.Hash, t), true);
+            pick.Click += async (_, _) => await ApplyCommitFromLogAsync(historyProject, commit, revert: false);
             var revert = new MenuItem { Header = "Revert Commit…", IsEnabled = commit.Parents.Count == 1 };
-            revert.Click += async (_, _) =>
-            {
-                if (MessageBox.Show(this, "Make a new commit that reverses this commit?", "Revert Commit",
-                        MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-                    await MutateAsync(t => historyProject.Git.RevertAsync(commit.Hash, t), true);
-            };
+            revert.Click += async (_, _) => await ApplyCommitFromLogAsync(historyProject, commit, revert: true);
             var reset = new MenuItem { Header = "Reset Current Branch to Here…" };
             foreach (var mode in Enum.GetValues<ResetMode>())
             {
@@ -841,7 +846,9 @@ public partial class MainWindow : Window
                 choice.Click += async (_, _) => await ResetBranchAsync(historyProject, commit, mode);
                 reset.Items.Add(choice);
             }
-            row.ContextMenu = new ContextMenu { Items = { copy, new Separator(), pick, revert, reset } };
+            var menu = new ContextMenu { Items = { copy, new Separator(), pick, revert, reset } };
+            AddCommitParityItems(menu, historyProject, commit);
+            row.ContextMenu = menu;
         }
         else if (list == ChangesList && row.DataContext is ChangeRow { File: { } file } && active is { } changeProject)
         {
@@ -853,7 +860,9 @@ public partial class MainWindow : Window
             delete.Click += async (_, _) => await DeleteWorkingFileAsync(changeProject, file);
             var undo = new MenuItem { Header = "Undo File Deletion", InputGestureText = "Ctrl+Z" };
             undo.Click += async (_, _) => await UndoDeletionAsync(changeProject);
-            row.ContextMenu = new ContextMenu { Items = { edit, copy, new Separator(), delete, undo } };
+            var menu = new ContextMenu { Items = { edit, copy, new Separator(), delete, undo } };
+            AddChangeParityItems(menu, changeProject, file);
+            row.ContextMenu = menu;
         }
         else row.ContextMenu = null;
     }
@@ -1162,7 +1171,7 @@ public partial class MainWindow : Window
             return;
         }
         BindShell(target);
-        TerminalInput.Focus();
+        ActiveShell()?.View?.Focus();
     }
 
     private async void NewTerminal(object sender, RoutedEventArgs e)
@@ -1179,7 +1188,7 @@ public partial class MainWindow : Window
         target.ActiveShell = Math.Clamp(index, 0, Math.Max(0, target.Shells.Count - 1));
         switching = false;
         BindShell(target);
-        await terminal.Session.DisposeAsync();
+        await terminal.CloseAsync();
     }
 
     private async Task CreateShellAsync(WorkspaceState target, NpmScriptLaunch? script = null)
@@ -1201,8 +1210,8 @@ public partial class MainWindow : Window
                 ? TerminalSession.Start(target.Git.Root, width, height)
                 : TerminalSession.StartCommand(target.Git.Root, script.Executable, script.Arguments, width, height));
             if (closing || !workspaces.Contains(target)) { await process.DisposeAsync(); return; }
-            var terminal = new ShellTab(process, title, script is not null);
-            terminal.Transcript.ViewportRows = height;
+            var terminal = new ShellTab(process, title, width, height, script is not null);
+            terminal.Output = ObserveTerminalAsync(terminal);
             if (previousRun is not null)
             {
                 switching = true;
@@ -1214,51 +1223,23 @@ public partial class MainWindow : Window
             if (ReferenceEquals(target, active) && dock == "terminal")
             {
                 BindShell(target);
-                TerminalInput.Focus();
+                terminal.View?.Focus();
             }
-            _ = PumpShellAsync(target, terminal);
+            if (previousRun is not null) await previousRun.CloseAsync();
         }
         catch (Exception ex) { ShowError(ex); }
         finally { target.StartingShell = false; }
     }
 
-    private async Task PumpShellAsync(WorkspaceState target, ShellTab shell)
+    private async Task ObserveTerminalAsync(ShellTab shell)
     {
-        try
+        await shell.Display.DrainAsync(shell.IsTask);
+        if (shell.View is { } view)
         {
-            await foreach (var output in shell.Session.ReadOutputAsync())
-            {
-                if (closing) continue;
-                shell.Transcript.Append(output);
-                if (ReferenceEquals(active, target) && dock == "terminal" && ActiveShell() == shell)
-                    ScheduleShellPaint();
-            }
-            if (!closing)
-                shell.Transcript.Append(shell.IsTask && shell.Session.ExitCode is { } exitCode
-                    ? $"\r\nnpm exited with code {exitCode}.\r\n" : "\r\nSession ended.\r\n");
+            view.AllowDirectInput = false;
+            view.CursorVisible = false;
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
-        {
-            if (!closing) shell.Transcript.Append("\r\nSession ended.\r\n");
-        }
-        shell.Ended = true;
-        if (!closing && ActiveShell() == shell && dock == "terminal")
-        {
-            TerminalInput.IsEnabled = false;
-            PaintShell();
-        }
-    }
-
-    private bool shellPaintScheduled;
-    private void ScheduleShellPaint()
-    {
-        if (shellPaintScheduled) return;
-        shellPaintScheduled = true;
-        Dispatcher.BeginInvoke(() =>
-        {
-            shellPaintScheduled = false;
-            if (dock == "terminal") PaintShell();
-        }, DispatcherPriority.Background);
+        if (!closing && ActiveShell() == shell && shell.Display.Error is { } error) SetStatus(error);
     }
 
     private ShellTab? ActiveShell() => active is { } project && project.ActiveShell >= 0 && project.ActiveShell < project.Shells.Count
@@ -1271,77 +1252,59 @@ public partial class MainWindow : Window
         TerminalPicker.DisplayMemberPath = "Title";
         TerminalPicker.SelectedIndex = target.ActiveShell;
         switching = false;
-        TerminalInput.Clear();
-        TerminalInput.IsEnabled = ActiveShell() is { Ended: false };
-        PaintShell();
-        ResizeShell();
+        ShowTerminalView(ActiveShell());
     }
 
-    private void PaintShell()
+    private void ShowTerminalView(ShellTab? shell)
     {
-        TerminalOutput.Text = ActiveShell()?.Transcript.ToString() ?? "";
-        TerminalOutput.ScrollToEnd();
+        if (shell is null) { DetachTerminalView(); return; }
+        var view = shell.View;
+        if (view is not null && ReferenceEquals(TerminalHost.Content, view)) return;
+        DetachTerminalView();
+        if (view is null)
+        {
+            view = new VirtualTerminal.TerminalControl
+            {
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 12,
+                Padding = new Thickness(4, 0, 4, 0),
+                ScreenBackground = ((SolidColorBrush)FindResource("Panel")).Color,
+                ScreenForeground = ((SolidColorBrush)FindResource("Text")).Color,
+                ScrollbackLines = TerminalDisplaySession.ScrollbackLines,
+                AllowDirectInput = !shell.Ended,
+                CursorVisible = !shell.Ended,
+                ClipToBounds = true
+            };
+            System.Windows.Automation.AutomationProperties.SetName(view, shell.Title + " terminal");
+            shell.View = view;
+        }
+        TerminalHost.Content = view;
+        lock (shell.Display.Buffer.SyncRoot)
+        {
+            view.Session = shell.Display;
+            if (shell.Display.Decoder is VirtualTerminal.TerminalDecoder decoder)
+                decoder.Options.AllowClipboard = false;
+        }
+    }
+
+    private void DetachTerminalView()
+    {
+        if (TerminalHost.Content is not VirtualTerminal.TerminalControl view) return;
+        view.Session = null;
+        TerminalHost.Content = null;
     }
 
     private void SelectTerminal(object sender, SelectionChangedEventArgs e)
     {
         if (switching || active is not { } target || TerminalPicker.SelectedIndex < 0) return;
         target.ActiveShell = TerminalPicker.SelectedIndex;
-        TerminalInput.Clear();
-        TerminalInput.IsEnabled = ActiveShell() is { Ended: false };
-        PaintShell();
-        ResizeShell();
+        ShowTerminalView(ActiveShell());
+        ActiveShell()?.View?.Focus();
     }
 
-    private (int Width, int Height) ShellDimensions() => (Math.Clamp((int)(TerminalOutput.ActualWidth / 7.3), 24, 370),
-        Math.Clamp((int)(TerminalOutput.ActualHeight / 16), 6, 90));
-
-    private void ResizeShell()
-    {
-        if (dock != "terminal" || ActiveShell() is not { Ended: false } shell ||
-            TerminalOutput.ActualWidth <= 0 || TerminalOutput.ActualHeight <= 0) return;
-        var (width, height) = ShellDimensions();
-        try
-        {
-            shell.Session.Resize(width, height);
-            shell.Transcript.ViewportRows = height;
-        }
-        catch (Exception ex) when (ex is Win32Exception or System.Runtime.InteropServices.COMException) { SetStatus(ex.Message); }
-        catch (ObjectDisposedException) { }
-    }
-
-    private async void TerminalInputKey(object sender, KeyEventArgs e)
-    {
-        if (ActiveShell() is not { Ended: false } shell) return;
-        string? command = null;
-        switch (e.Key)
-        {
-            case Key.Enter:
-                command = TerminalInput.Text;
-                if (command.Length > 0) shell.History.Add(command);
-                if (shell.History.Count > 250) shell.History.RemoveAt(0);
-                shell.HistoryPosition = shell.History.Count;
-                TerminalInput.Clear();
-                command += "\r";
-                break;
-            case Key.Up:
-            case Key.Down:
-                shell.HistoryPosition = Math.Clamp(shell.HistoryPosition + (e.Key == Key.Up ? -1 : 1), 0, shell.History.Count);
-                TerminalInput.Text = shell.HistoryPosition == shell.History.Count ? "" : shell.History[shell.HistoryPosition];
-                TerminalInput.CaretIndex = TerminalInput.Text.Length;
-                break;
-            case Key.C when Keyboard.Modifiers == ModifierKeys.Control && TerminalInput.SelectionLength == 0:
-                command = "\u0003";
-                break;
-            default: return;
-        }
-        e.Handled = true;
-        if (command is not null)
-        {
-            try { await shell.Session.WriteAsync(command); }
-            catch (Exception ex) { ShowError(ex); }
-        }
-    }
+    private (int Width, int Height) ShellDimensions() =>
+        (Math.Clamp((int)((TerminalHost.ActualWidth - 8) / 7.3), 24, 370),
+         Math.Clamp((int)(TerminalHost.ActualHeight / 15), 6, 90));
 
     private void StartWatcher(WorkspaceState target)
     {
@@ -1387,9 +1350,10 @@ public partial class MainWindow : Window
 
     private async void OnShortcut(object sender, KeyEventArgs e)
     {
-        if (e.Handled || TerminalInput.IsKeyboardFocusWithin && e.Key != Key.System) return;
+        if (e.Handled) return;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var modifiers = Keyboard.Modifiers;
+        if (TerminalHost.IsKeyboardFocusWithin && (key != Key.F12 || modifiers != ModifierKeys.Alt)) return;
         if (modifiers == ModifierKeys.Control && ChangesList.IsKeyboardFocusWithin &&
             active is { } changeProject && key is Key.Delete or Key.Z)
         {
@@ -1484,18 +1448,25 @@ public partial class MainWindow : Window
         if (closing) return;
         closing = true;
         await Dispatcher.Yield(DispatcherPriority.Background);
+        if (pendingReleaseStage is not null && operation is not null)
+        {
+            CancelReleaseHandoff();
+            closing = false;
+            SetStatus("Finish the Git operation before restarting Branchline.");
+            return;
+        }
         if (!await FinishEditorAsync())
         {
+            if (pendingReleaseStage is not null)
+            {
+                CancelReleaseHandoff();
+                closing = false;
+                return;
+            }
             var choice = MessageBox.Show(this, "A file could not be saved. Close and discard the unsaved editor text?",
                 "Branchline", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (choice != MessageBoxResult.Yes) { closing = false; return; }
         }
-        StopWatcher();
-        Cancel(ref refreshRequest);
-        Cancel(ref previewRequest);
-        Cancel(ref logRequest);
-        Cancel(ref commitRequest);
-        operation?.Cancel();
         if (!smokeMode)
         {
             try
@@ -1505,12 +1476,29 @@ public partial class MainWindow : Window
                 foreach (var repo in workspaces) drafts[repo.Git.Root] = repo.Draft;
                 new SavedSession(workspaces.Select(w => w.Git.Root).ToArray(), active?.Git.Root, drafts,
                     SidebarWidth.ActualWidth > 100 ? SidebarWidth.ActualWidth : rememberedSidebar,
-                    DockHeight.ActualHeight > 90 ? DockHeight.ActualHeight : rememberedDock, IsUnified).Save();
+                    DockHeight.ActualHeight > 90 ? DockHeight.ActualHeight : rememberedDock, IsUnified, FavoritePreferences).Save();
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (pendingReleaseStage is not null)
+                {
+                    CancelReleaseHandoff();
+                    closing = false;
+                    ReportUpdateFailure(ex.Message);
+                    return;
+                }
+            }
         }
+        if (!PrepareReleaseHandoff()) { closing = false; return; }
+        StopWatcher();
+        Cancel(ref refreshRequest);
+        Cancel(ref previewRequest);
+        Cancel(ref logRequest);
+        Cancel(ref commitRequest);
+        operation?.Cancel();
+        DetachTerminalView();
         await Task.WhenAll(workspaces.SelectMany(w => w.Shells)
-            .Select(async t => { try { await t.Session.DisposeAsync(); } catch (Exception) { } }));
+            .Select(async t => { try { await t.CloseAsync(); } catch (Exception) { } }));
         closed = true;
         Close();
     }
@@ -1561,21 +1549,14 @@ public partial class MainWindow : Window
         if (large && history.Count < 600) throw new InvalidOperationException("The long-history fixture did not paginate.");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         var historyMemory = Memory();
-        if (screenshot is not null)
-        {
-            var dpi = VisualTreeHelper.GetDpi(this);
-            var image = new RenderTargetBitmap((int)Math.Ceiling(ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(ActualHeight * dpi.DpiScaleY),
-                dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
-            image.Render(this);
-            var png = new PngBitmapEncoder();
-            png.Frames.Add(BitmapFrame.Create(image));
-            using var stream = File.Create(screenshot);
-            png.Save(stream);
-        }
+        if (screenshot is not null) CaptureSmokeWindow(screenshot);
         bool editAndUndo = false;
         bool npmScriptRan = false;
+        bool terminalDockRestored = false;
+        object? terminalMemory = null;
         if (!large && active is { } target)
         {
+            await RunGitParitySmokeAsync(target, screenshot is null ? null : Path.Combine(Path.GetDirectoryName(screenshot)!, "branch-comparison.png"));
             var untracked = status.Files.Single(change => change.IsUntracked);
             string path = Path.Combine(target.Git.Root, untracked.Path);
             await OpenEditorAsync(untracked.Path);
@@ -1599,7 +1580,7 @@ public partial class MainWindow : Window
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             while (!npmScriptRan)
             {
-                var output = shell.Transcript.ToString();
+                var output = shell.Display.ReadScreen();
                 npmScriptRan = output.Split('\n').Any(line => line.Trim() == "branchline-format-smoke")
                     && output.Contains("npm exited with code 0.", StringComparison.Ordinal);
                 if (npmScriptRan) break;
@@ -1607,15 +1588,41 @@ public partial class MainWindow : Window
                     throw new InvalidOperationException("The terminal did not finish the npm script. " + output);
                 await Task.Delay(150);
             }
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            double dockHeight = DockHeight.ActualHeight;
+            HideBottomDock();
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            await OpenDockAsync("terminal", initializeShell: false);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            terminalDockRestored = Math.Abs(DockHeight.ActualHeight - dockHeight) <= 1
+                && shell.View is { IsVisible: true } view && ReferenceEquals(TerminalHost.Content, view)
+                && view.GetVisibleScreenText().Contains("npm exited with code 0.", StringComparison.Ordinal);
+            if (!terminalDockRestored)
+                throw new InvalidOperationException("The terminal did not preserve its view and dock height.");
+            terminalMemory = Memory();
+            if (screenshot is not null)
+                CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".terminal.png"));
         }
         await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new
         {
             scenario = large ? "large" : "small",
             repositoryOpenMs = openMs, diffMs, historyFirstPageMs, historyAllPagesMs, historyInitialRows,
             historyRows = history.Count, changedFiles = status.Files.Count, diffRows = patchRows,
-            editDeleteUndoAndNpmDiscovery = editAndUndo, npmScriptRan,
-            memory = new { empty = emptyMemory, repository = repositoryMemory, diff = diffMemory, history = historyMemory },
+            editDeleteUndoAndNpmDiscovery = editAndUndo, npmScriptRan, terminalDockRestored,
+            memory = new { empty = emptyMemory, repository = repositoryMemory, diff = diffMemory, history = historyMemory, terminal = terminalMemory },
             architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString()
         }, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private void CaptureSmokeWindow(string fileName)
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var image = new RenderTargetBitmap((int)Math.Ceiling(ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(ActualHeight * dpi.DpiScaleY),
+            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        image.Render(this);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(image));
+        using var stream = File.Create(fileName);
+        png.Save(stream);
     }
 }

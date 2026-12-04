@@ -19,6 +19,9 @@ internal sealed class WorkspaceState(GitRepository repository)
     internal PreviewSnapshot? Preview { get; set; }
     internal string? Revision { get; set; }
     internal string Search { get; set; } = "";
+    internal string? HistoryAuthor { get; set; }
+    internal string? HistoryPath { get; set; }
+    internal HashSet<string> FavoriteRefs { get; } = new(StringComparer.Ordinal);
     internal bool StartingShell { get; set; }
     internal ObservableCollection<ShellTab> Shells { get; } = [];
     internal int ActiveShell { get; set; }
@@ -27,19 +30,38 @@ internal sealed class WorkspaceState(GitRepository repository)
 internal sealed record PreviewSnapshot(FileChange File, DiffSource Source, string Patch, bool Unified,
     IReadOnlyList<PatchRow> Rows);
 
-internal sealed class ShellTab(TerminalSession session, string title, bool isTask = false)
+internal sealed class ShellTab(TerminalSession session, string title, int columns, int rows, bool isTask)
 {
     internal TerminalSession Session { get; } = session;
-    internal TerminalTranscript Transcript { get; } = new();
+    internal TerminalDisplaySession Display { get; } = new(session, title, columns, rows);
+    internal VirtualTerminal.TerminalControl? View { get; set; }
     public string Title { get; } = title;
     internal bool IsTask { get; } = isTask;
-    internal bool Ended { get; set; }
-    internal List<string> History { get; } = [];
-    internal int HistoryPosition { get; set; }
+    internal bool Ended => Display.Ended;
+    internal Task Output { get; set; } = Task.CompletedTask;
+    private Task? closeTask;
+
+    internal Task CloseAsync() => closeTask ??= CloseCoreAsync();
+
+    private async Task CloseCoreAsync()
+    {
+        if (View is { } view)
+        {
+            view.Session = null;
+            view.Dispose();
+            View = null;
+        }
+        try { await Session.DisposeAsync(); }
+        finally
+        {
+            try { await Output; }
+            finally { Display.Dispose(); }
+        }
+    }
 }
 
 internal sealed record SavedSession(string[] Roots, string? Active, Dictionary<string, string> Drafts,
-    double SidebarWidth, double DockHeight, bool Unified)
+    double SidebarWidth, double DockHeight, bool Unified, Dictionary<string, string[]>? Favorites = null)
 {
     private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Branchline");
     private static readonly string FileName = Path.Combine(Folder, "workspace.json");

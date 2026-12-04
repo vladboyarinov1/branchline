@@ -1,0 +1,279 @@
+import AppKit
+import CryptoKit
+import Foundation
+import Observation
+
+private struct ReleaseUpdate: Sendable {
+    let version: String
+    let archive: URL
+    let sha256: String
+}
+
+private enum ReleaseFeed {
+    private static let repository = "vladboyarinov1/branchline"
+    private static let allowedHosts: Set<String> = [
+        "api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"
+    ]
+    private static let limit = 200 * 1024 * 1024
+
+    private struct Release: Decodable {
+        struct Asset: Decodable { let name: String; let digest: String? }
+        let tag_name: String
+        let assets: [Asset]
+    }
+
+    private struct Manifest: Decodable {
+        struct Asset: Decodable { let name: String; let sha256: String }
+        let version: String
+        let assets: [String: Asset]
+    }
+
+    private final class Redirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            completionHandler(request.url.map(ReleaseFeed.allowed) == true ? request : nil)
+        }
+    }
+
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 25
+        config.timeoutIntervalForResource = 180
+        config.httpAdditionalHeaders = ["User-Agent": "Branchline/1.0", "Accept": "application/vnd.github+json"]
+        return URLSession(configuration: config, delegate: Redirects(), delegateQueue: nil)
+    }()
+
+    static func check(current: String) async throws -> ReleaseUpdate? {
+        guard let installed = components(current) else { return nil }
+        let release: Release = try await json("https://api.github.com/repos/\(repository)/releases/latest", limit: 256 * 1024)
+        guard release.tag_name.hasPrefix("v") else { return nil }
+        let version = String(release.tag_name.dropFirst())
+        guard let offered = components(version), installed.lexicographicallyPrecedes(offered),
+              release.assets.contains(where: { $0.name == "Branchline-update.json" }) else { return nil }
+        let prefix = "https://github.com/\(repository)/releases/download/\(release.tag_name)/"
+        let manifest: Manifest = try await json(prefix + "Branchline-update.json", limit: 8 * 1024)
+        let name = "Branchline.dmg"
+        guard manifest.version == version, let record = manifest.assets["macos"], record.name == name,
+              record.sha256.utf8.count == 64, record.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+              release.assets.first(where: { $0.name == name })?.digest == "sha256:\(record.sha256)",
+              let url = URL(string: prefix + name) else { throw UpdateError.verification }
+        return ReleaseUpdate(version: version, archive: url, sha256: record.sha256)
+    }
+
+    private static func json<T: Decodable>(_ path: String, limit: Int) async throws -> T {
+        guard let url = URL(string: path), allowed(url) else { throw UpdateError.verification }
+        let (bytes, response) = try await session.bytes(from: url)
+        try validate(response)
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw UpdateError.verification }
+            data.append(byte)
+        }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    static func download(_ release: ReleaseUpdate) async throws -> URL {
+        let (temporary, response) = try await session.download(from: release.archive)
+        do {
+            try validate(response)
+            let size = try temporary.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size > 0, size <= limit else { throw UpdateError.verification }
+            let file = try FileHandle(forReadingFrom: temporary)
+            defer { try? file.close() }
+            var hash = SHA256()
+            while let data = try file.read(upToCount: 65_536), !data.isEmpty { hash.update(data: data) }
+            let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
+            guard digest == release.sha256 else { throw UpdateError.verification }
+            let owned = FileManager.default.temporaryDirectory.appendingPathComponent("branchline-\(UUID().uuidString).dmg")
+            try FileManager.default.moveItem(at: temporary, to: owned)
+            return owned
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
+    }
+
+    private static func allowed(_ url: URL) -> Bool {
+        url.scheme == "https" && (url.port == nil || url.port == 443) && url.user == nil &&
+            url.host.map(allowedHosts.contains) == true
+    }
+
+    private static func validate(_ response: URLResponse) throws {
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              http.url.map(allowed) == true else { throw UpdateError.verification }
+    }
+
+    private static func components(_ value: String) -> [Int]? {
+        let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+        let digits = parts.compactMap { Int($0) }
+        guard parts.count == 3, digits.count == 3, digits.allSatisfy({ $0 >= 0 }),
+              digits.map(String.init).joined(separator: ".") == value else { return nil }
+        return digits
+    }
+}
+
+private enum UpdateError: LocalizedError {
+    case installation, verification, busy
+
+    var errorDescription: String? {
+        switch self {
+        case .installation: "Move Branchline to a writable Applications folder before installing the update."
+        case .verification: "Branchline could not verify the downloaded update."
+        case .busy: "Finish the active Git operation before restarting Branchline."
+        }
+    }
+}
+
+enum MacUpdateInstallation {
+    private static let prefix = ".branchline-update-"
+
+    static func stage(_ archive: URL, version: String, installed: URL, id: String) throws -> URL {
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: archive) }
+        let sibling = installed.deletingLastPathComponent()
+        guard installed.pathExtension == "app", fm.isWritableFile(atPath: sibling.path) else { throw UpdateError.installation }
+        let stage = sibling.appendingPathComponent(prefix + UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let mount = stage.appendingPathComponent("disk", isDirectory: true)
+        let candidate = stage.appendingPathComponent("payload.app", isDirectory: true)
+        do {
+            try fm.createDirectory(at: mount, withIntermediateDirectories: false)
+            try run("/usr/bin/hdiutil", ["attach", archive.path, "-readonly", "-nobrowse", "-mountpoint", mount.path])
+            do {
+                defer { try? run("/usr/bin/hdiutil", ["detach", mount.path]) }
+                try run("/usr/bin/ditto", [mount.appendingPathComponent("Branchline.app").path, candidate.path])
+            }
+            guard let bundle = Bundle(url: candidate), bundle.bundleIdentifier == id,
+                  bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String == version,
+                  bundle.executableURL?.lastPathComponent == "Branchline" else { throw UpdateError.verification }
+            try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", candidate.path])
+            return stage
+        } catch {
+            try? fm.removeItem(at: stage)
+            throw error
+        }
+    }
+
+    @MainActor static func launch(stage: URL, installed: URL,
+                                  parent: Int32 = ProcessInfo.processInfo.processIdentifier) throws -> Process {
+        let script = """
+        set -eu
+        target="$1"
+        stage="$2"
+        parent="$3"
+        for attempt in {1..120}; do
+            if ! kill -0 "$parent" 2>/dev/null; then break; fi
+            sleep 1
+        done
+        if kill -0 "$parent" 2>/dev/null; then exit 1; fi
+        previous="$stage/previous.app"
+        if ! mv "$target" "$previous"; then exec /usr/bin/open -n "$target" --args --update-failed; fi
+        if ! mv "$stage/payload.app" "$target"; then
+            mv "$previous" "$target"
+            exec /usr/bin/open -n "$target" --args --update-failed
+        fi
+        "$target/Contents/MacOS/Branchline" --finish-release "${stage##*/}" &
+        successor=$!
+        for attempt in {1..90}; do
+            if [[ -f "$stage/ready" ]]; then /bin/rm -rf "$stage"; exit 0; fi
+            if ! kill -0 "$successor" 2>/dev/null; then
+                mv "$target" "$stage/failed.app"
+                mv "$previous" "$target"
+                exec /usr/bin/open -n "$target" --args --update-failed
+            fi
+            sleep 1
+        done
+        """
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = ["-c", script, "--", installed.path, stage.path, String(parent)]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        return process
+    }
+
+    static func markReady(_ name: String, installed: URL) {
+        guard name.hasPrefix(prefix), UUID(uuidString: String(name.dropFirst(prefix.count))) != nil else { return }
+        let stage = installed.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true)
+        guard let values = try? stage.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+              values.isDirectory == true, values.isSymbolicLink == false else { return }
+        let ready = stage.appendingPathComponent("ready")
+        try? Data().write(to: ready, options: .atomic)
+    }
+
+    private static func run(_ path: String, _ arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw UpdateError.verification }
+    }
+}
+
+@MainActor @Observable
+final class AppUpdateController {
+    private var release: ReleaseUpdate?
+    private(set) var busy = false
+    private var checking = false
+    private var lastCheck = Date.distantPast
+
+    var title: String? {
+        release.map { busy ? "Preparing Branchline \($0.version)…" : "Update Branchline to \($0.version)" }
+    }
+
+    func check(interactive: Bool = false) async {
+        guard !checking, !busy, let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else { return }
+        guard interactive || Date().timeIntervalSince(lastCheck) >= 45 * 60 else { return }
+        lastCheck = Date()
+        checking = true
+        defer { checking = false }
+        do {
+            release = try await ReleaseFeed.check(current: current)
+            if interactive && release == nil { alert("Branchline is up to date.") }
+        } catch {
+            if interactive && !Task.isCancelled { alert("Couldn't check for updates", detail: error.localizedDescription) }
+        }
+    }
+
+    func install(desk: WorkspaceTabs) async {
+        guard let release, !busy, let id = Bundle.main.bundleIdentifier else { return }
+        busy = true
+        defer { busy = false }
+        let installed = Bundle.main.bundleURL.resolvingSymlinksInPath()
+        var staged: URL?
+        do {
+            guard !desk.tabs.contains(where: { $0.loaded?.activity != nil }) else { throw UpdateError.busy }
+            guard installed.pathExtension == "app", FileManager.default.isWritableFile(atPath: installed.deletingLastPathComponent().path)
+                else { throw UpdateError.installation }
+            staged = try await Task.detached {
+                let archive = try await ReleaseFeed.download(release)
+                return try MacUpdateInstallation.stage(archive, version: release.version, installed: installed, id: id)
+            }.value
+            guard !desk.tabs.contains(where: { $0.loaded?.activity != nil }) else { throw UpdateError.busy }
+            guard await desk.flushEditors(), let staged else {
+                if let staged { try? FileManager.default.removeItem(at: staged) }
+                return
+            }
+            UserDefaults.standard.synchronize()
+            _ = try MacUpdateInstallation.launch(stage: staged, installed: installed)
+            NSApplication.shared.terminate(nil)
+            return
+        } catch {
+            alert("Couldn't install the update", detail: error.localizedDescription)
+        }
+        if let staged { try? FileManager.default.removeItem(at: staged) }
+    }
+
+    private func alert(_ title: String, detail: String? = nil) {
+        let notice = NSAlert()
+        notice.messageText = title
+        if let detail { notice.informativeText = detail }
+        notice.addButton(withTitle: "OK")
+        if let window = NSApplication.shared.keyWindow { notice.beginSheetModal(for: window) }
+        else { _ = notice.runModal() }
+    }
+}

@@ -4,19 +4,29 @@ import SwiftUI
 @main
 struct BranchlineApp: App {
     @State private var desk = WorkspaceTabs()
+    @State private var updates = AppUpdateController()
     @NSApplicationDelegateAdaptor(BranchlineTermination.self) private var termination
     @AppStorage(DiffView.syntaxHighlightingKey) private var highlightsSyntax = true
 
     var body: some Scene {
         Window("Branchline", id: "workspace") {
             MainWindow(desk: desk)
+                .environment(updates)
                 .frame(minWidth: 950, minHeight: 650)
                 .preferredColorScheme(.dark)
                 .onAppear { termination.desk = desk }
+                .task {
+                    try? await Task.sleep(for: .seconds(5))
+                    if !Task.isCancelled { await updates.check() }
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1360, height: 850)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { Task { await updates.check(interactive: true) } }
+                    .disabled(updates.busy)
+            }
             CommandGroup(replacing: .newItem) {
                 Button("Open Repositories…", action: desk.chooseRepository)
                     .keyboardShortcut("o")
@@ -117,6 +127,7 @@ private struct ProjectTabFrames: PreferenceKey {
 
 private struct MainWindow: View {
     let desk: WorkspaceTabs
+    @Environment(AppUpdateController.self) private var updates
     @Environment(\.scenePhase) private var scenePhase
     @State private var booted = false
     @State private var tabFrames: [URL: CGRect] = [:]
@@ -126,7 +137,7 @@ private struct MainWindow: View {
     var body: some View {
         VStack(spacing: 0) {
             if let workspace = desk.active {
-                RepositoryView(workspace: workspace) {
+                RepositoryView(workspace: workspace, workspaceTabs: desk) {
                     projectTabs
                 }
                 .id(desk.activeID)
@@ -135,6 +146,7 @@ private struct MainWindow: View {
                     if !desk.tabs.isEmpty { projectTabs }
                     WindowDragSpace()
                         .frame(maxWidth: .infinity)
+                    ReleaseUpdateButton(desk: desk)
                 }
                 .padding(.leading, 78)
                 .padding(.trailing, WorkbenchLayout.gutter)
@@ -159,10 +171,18 @@ private struct MainWindow: View {
                 desk.demo()
             } else {
                 desk.restore()
+                if let index = args.firstIndex(of: "--finish-release"), args.indices.contains(index + 1) {
+                    MacUpdateInstallation.markReady(args[index + 1], installed: Bundle.main.bundleURL.resolvingSymlinksInPath())
+                } else if args.contains("--update-failed") {
+                    desk.reportUpdateFailure()
+                }
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, desk.active?.activity == nil { desk.active?.refresh() }
+            if phase == .active {
+                if desk.active?.activity == nil { desk.active?.refresh() }
+                Task { await updates.check() }
+            }
         }
         .alert(desk.notice?.title ?? "", isPresented: Binding(
             get: { desk.notice != nil }, set: { if !$0 { desk.clearNotice() } }
@@ -319,6 +339,27 @@ private struct MainWindow: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
+    }
+}
+
+struct ReleaseUpdateButton: View {
+    @Environment(AppUpdateController.self) private var updates
+    let desk: WorkspaceTabs
+
+    var body: some View {
+        if let title = updates.title {
+            Button { Task { await updates.install(desk: desk) } } label: {
+                Group {
+                    if updates.busy { ProgressView().controlSize(.mini) }
+                    else { Image(systemName: "arrow.down.to.line").foregroundStyle(Palette.focusBorder) }
+                }
+                .frame(width: WorkbenchLayout.controlHeight, height: WorkbenchLayout.controlHeight)
+            }
+            .buttonStyle(WorkbenchIconButton())
+            .disabled(updates.busy)
+            .workbenchHint(title)
+            .accessibilityLabel(title)
+        }
     }
 }
 

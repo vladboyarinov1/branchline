@@ -239,7 +239,7 @@ public sealed partial class GitRepository
     }, token);
 
     public Task CreateBranchAsync(string name, CancellationToken token = default) =>
-        WriteAsync(["switch", "-c", CheckRevision(name)], token);
+        CreateBranchAsync(name, checkout: true, startPoint: null, token);
 
     public Task CherryPickAsync(string hash, CancellationToken token = default) =>
         WriteAsync(["cherry-pick", "--", CheckRevision(hash)], token);

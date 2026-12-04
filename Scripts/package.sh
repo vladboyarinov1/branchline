@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
     cat <<'HELP'
-Usage: Scripts/package.sh OUTPUT_DIRECTORY [--arch universal|native|arm64|x86_64] [--dmg]
+Usage: Scripts/package.sh OUTPUT_DIRECTORY [--arch universal|native|arm64|x86_64] [--dmg] [--build-number N]
 
 Builds an ad-hoc signed Branchline.app for local use. Universal is the default.
 Use --arch native for a faster local build, and --dmg to also create Branchline.dmg.
@@ -24,6 +24,7 @@ output_dir=$1
 shift
 architecture=universal
 create_dmg=false
+build_number=
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --arch)
@@ -37,6 +38,14 @@ while [[ $# -gt 0 ]]; do
         --dmg)
             create_dmg=true
             shift
+            ;;
+        --build-number)
+            build_number=${2:-}
+            if [[ ! $build_number =~ ^[1-9][0-9]*$ ]]; then
+                usage >&2
+                exit 64
+            fi
+            shift 2
             ;;
         *)
             usage >&2
@@ -52,6 +61,11 @@ fi
 
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
 package_dir=$(cd -- "$script_dir/.." && pwd -P)
+version=$(cat "$package_dir/VERSION")
+if [[ ! $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    printf 'Invalid release version in VERSION: %s\n' "$version" >&2
+    exit 65
+fi
 mkdir -p -- "$output_dir"
 output_dir=$(cd -- "$output_dir" && pwd -P)
 final_app="$output_dir/Branchline.app"
@@ -106,6 +120,10 @@ done
 
 plutil -lint "$script_dir/Info.plist"
 install -m 644 "$script_dir/Info.plist" "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $version" "$app/Contents/Info.plist"
+if [[ -n $build_number ]]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$app/Contents/Info.plist"
+fi
 install -m 644 "$package_dir/LICENSE" "$app/Contents/Resources/LICENSE.txt"
 install -m 644 "$package_dir/ThirdParty/SwiftTerm-LICENSE.txt" "$app/Contents/Resources/SwiftTerm-LICENSE.txt"
 install -m 644 "$package_dir/ThirdParty/JetBrainsMonoNL-Regular.ttf" "$app/Contents/Resources/JetBrainsMonoNL-Regular.ttf"

@@ -1,12 +1,12 @@
 # Branchline
 
-A free, lightweight Git GUI for macOS. Review diffs, browse commit history, and commit and push changes from one window.
+A free, lightweight Git GUI for macOS and Windows. Review diffs, browse commit history, and commit and push changes from one window.
 
 I built Branchline for the part of coding that comes after the edits. Whether you wrote them yourself or an agent did, you can see exactly what changed, pick what goes into the commit, and check what you're about to push. The Git panels and shortcuts will feel familiar if you've used WebStorm.
 
 [**Download for macOS**](https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline.dmg) · [Project website](https://vladboyarinov1.github.io/branchline/) · [Watch the demo](https://github.com/vladboyarinov1/branchline/releases/download/v1.0.21/Branchline-demo.mp4)
 
-[Windows preview](Windows/README.md)
+[Windows builds and instructions](Windows/README.md)
 
 macOS 14 or later · Apple Silicon and Intel
 

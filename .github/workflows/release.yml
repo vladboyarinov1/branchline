@@ -1,0 +1,138 @@
+name: Release packages
+
+on:
+  push:
+    branches: [windows-preview]
+    paths:
+      - .github/workflows/release.yml
+      - VERSION
+      - Scripts/Info.plist
+      - Scripts/MakeIcon.swift
+      - Scripts/package.sh
+      - Scripts/make-release-manifest.py
+  workflow_dispatch:
+    inputs:
+      create_draft:
+        description: Create a GitHub draft release from the selected version tag
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: branchline-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  metadata:
+    name: Validate release version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: version
+        env:
+          CREATE_DRAFT: ${{ github.event_name == 'workflow_dispatch' && inputs.create_draft }}
+        shell: bash
+        run: |
+          version=$(cat VERSION)
+          if [[ ! $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            printf 'VERSION must contain a numeric major.minor.patch version.\n' >&2
+            exit 1
+          fi
+          if [[ $CREATE_DRAFT == true && $GITHUB_REF != "refs/tags/v$version" ]]; then
+            printf 'Select tag v%s to create the release draft.\n' "$version" >&2
+            exit 1
+          fi
+          printf 'value=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
+  macos:
+    name: macOS universal package
+    needs: metadata
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Test macOS
+        run: swift test --build-system native
+      - name: Build universal DMG
+        shell: bash
+        run: Scripts/package.sh "$RUNNER_TEMP/branchline-macos" --dmg --build-number "$((36 + GITHUB_RUN_NUMBER))"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Branchline-macOS
+          path: ${{ runner.temp }}/branchline-macos/Branchline.dmg
+          if-no-files-found: error
+          overwrite: true
+
+  windows:
+    name: Windows packages
+    needs: metadata
+    uses: ./.github/workflows/windows.yml
+
+  bundle:
+    name: Assemble releases and checksums
+    needs: [metadata, macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Branchline-macOS
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Branchline-Windows-x64
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Branchline-Windows-arm64
+          path: release
+      - name: Generate the update manifest
+        run: python3 Scripts/make-release-manifest.py release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Branchline-${{ needs.metadata.outputs.version }}-release
+          path: release/
+          if-no-files-found: error
+          overwrite: true
+
+  draft:
+    name: Create the GitHub release draft
+    if: github.event_name == 'workflow_dispatch' && inputs.create_draft
+    needs: [metadata, bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Branchline-${{ needs.metadata.outputs.version }}-release
+          path: release
+      - name: Create draft with all three packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.metadata.outputs.version }}
+        shell: bash
+        run: |
+          tag="v$VERSION"
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+          if [[ $tag_sha != "$GITHUB_SHA" ]]; then
+            printf 'Tag %s moved after the build started.\n' "$tag" >&2
+            exit 1
+          fi
+          gh release create "$tag" release/Branchline.dmg \
+            release/Branchline-Windows-x64.zip release/Branchline-Windows-arm64.zip \
+            release/Branchline-update.json --repo "$GITHUB_REPOSITORY" \
+            --title "Branchline $VERSION" --generate-notes --verify-tag --draft

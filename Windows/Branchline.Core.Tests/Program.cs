@@ -96,6 +96,16 @@ try
     await repo.CommitAsync("Rename", [name, renamedName]);
     var latest = (await repo.HistoryAsync("HEAD", 0, 1)).Single();
     Check((await repo.CommitFilesAsync(latest.Hash)).Single().OriginalPath == name, "rename in commit history");
+    var fileHistory = await repo.HistoryAsync("HEAD", 0, 20, null, "test@example.invalid", renamedName);
+    Check(fileHistory.Any(commit => commit.Subject == "Initial") && fileHistory.Any(commit => commit.Hash == latest.Hash)
+          && !fileHistory.Any(commit => commit.Subject == "Peer commit"), "file history follows literal names and renames");
+    var original = fileHistory.Single(commit => commit.Subject == "Initial");
+    Check((await repo.HistoryAsync("HEAD", 0, 20, original.Hash[..8], null, renamedName)).Single().Hash == original.Hash,
+        "hash search follows prior file names");
+    Check((await repo.HistoryAsync("HEAD", 0, 20, page1[0].Hash[..8], null, renamedName)).Count == 0,
+        "file history excludes an exact hash that did not touch the file");
+
+    await VerifyBranchWorkflows(temp);
 
     var hooks = Path.Combine(root, ".unused-hooks");
     await Git(root, "config", "core.hooksPath", hooks);
@@ -149,7 +159,7 @@ try
     Check(await DemoRepository.CreateAsync(demoRoot) == demoRoot && (await demo.StatusAsync()).Ahead == 0,
         "demo push works locally and reopening preserves the demo state");
 
-    Console.WriteLine("PASS: repository discovery, unborn index, diffs, selection and index commits, literal paths, push preview, local push, stale push, fetch/update, history paging and filtering, refs, checkout, rename, Git hooks, output limit, cancellation, push retry and demo fixture.");
+    Console.WriteLine("PASS: repository discovery, unborn index, diffs, selection and index commits, literal paths, push preview, local push, stale push, fetch/update, history paging and filtering across renames, refs, branch creation and rename, comparison, merge, rebase, safe branch deletion, rollback, Git hooks, output limit, cancellation, push retry and demo fixture.");
 }
 finally
 {
@@ -157,6 +167,69 @@ finally
         foreach (var file in Directory.EnumerateFiles(temp, "*", SearchOption.AllDirectories))
             File.SetAttributes(file, File.GetAttributes(file) & ~FileAttributes.ReadOnly);
     Directory.Delete(temp, recursive: true);
+}
+
+static async Task VerifyBranchWorkflows(string temp)
+{
+    var root = Path.Combine(temp, "branch workflows");
+    Directory.CreateDirectory(root);
+    await Git(root, "init", "-b", "main");
+    await Identity(root);
+    var repo = await GitRepository.OpenAsync(root);
+    const string shared = "[literal] tree.txt";
+    await File.WriteAllTextAsync(Path.Combine(root, shared), "base\n");
+    await repo.CommitAsync("Base", [shared]);
+    var initial = (await repo.StatusAsync()).Head;
+
+    await repo.CreateBranchAsync("feature/from-base", checkout: false, initial);
+    Check((await repo.StatusAsync()).Branch == "main", "create branch without checkout");
+    var feature = (await repo.RefsAsync()).Single(r => r.Name == "feature/from-base");
+    await repo.RenameBranchAsync(feature, "feature/review");
+    await repo.CheckoutAsync((await repo.RefsAsync()).Single(r => r.Name == "feature/review"));
+    await File.AppendAllTextAsync(Path.Combine(root, shared), "feature\n");
+    await repo.CommitAsync("Feature update", [shared]);
+    await repo.CheckoutAsync((await repo.RefsAsync()).Single(r => r.Name == "main"));
+    await File.WriteAllTextAsync(Path.Combine(root, "main.txt"), "main\n");
+    await repo.CommitAsync("Main update", ["main.txt"]);
+
+    feature = (await repo.RefsAsync()).Single(r => r.Name == "feature/review");
+    var comparison = await repo.CompareBranchesAsync(feature);
+    var change = comparison.Files.Single(f => f.Path == shared);
+    Check(comparison.CurrentName == "main" && comparison.TargetName == feature.Name && comparison.Files.Count == 2 &&
+          (await repo.ComparisonDiffAsync(comparison, change)).Contains("+feature"), "comparison shows both snapshots with literal paths");
+
+    await File.AppendAllTextAsync(Path.Combine(root, shared), "staged\n");
+    await repo.StageAsync((await repo.StatusAsync()).Files.Single(f => f.Path == shared));
+    await File.AppendAllTextAsync(Path.Combine(root, shared), "unstaged\n");
+    var workingChange = (await repo.StatusAsync()).Files.Single(f => f.Path == shared);
+    try { await repo.MergeBranchAsync(feature, "main"); throw new InvalidOperationException("Dirty branch was accepted."); }
+    catch (GitException error) when (error.Message.Contains("tracked changes", StringComparison.Ordinal)) { }
+    await repo.RollbackAsync(workingChange);
+    Check((await File.ReadAllTextAsync(Path.Combine(root, shared))) == "base\nstaged\n" &&
+          (await repo.StatusAsync()).Files.Single(f => f.Path == shared) is { IsStaged: true, Worktree: '.' },
+        "rollback removes only unstaged changes");
+    await Git(root, "restore", "--staged", "--worktree", "--", shared);
+
+    try { await repo.DeleteBranchAsync(feature); throw new InvalidOperationException("Unmerged branch was deleted."); }
+    catch (GitException) { }
+    await repo.MergeBranchAsync(feature, "main");
+    Check((await repo.HistoryAsync("HEAD", 0, 1)).Single().Parents.Count == 2, "merge creates both parents");
+    await repo.DeleteBranchAsync(feature);
+    Check(!(await repo.RefsAsync()).Any(r => r.Name == feature.Name), "merged branch is deletable");
+    Check((await repo.ComparisonDiffAsync(comparison, change)).Contains("+feature"), "comparison pins both commit snapshots");
+
+    await repo.CreateBranchAsync("rebase-target", checkout: true, initial);
+    await File.WriteAllTextAsync(Path.Combine(root, "new-target.txt"), "target\n");
+    await repo.CommitAsync("Target update", ["new-target.txt"]);
+    var target = (await repo.RefsAsync()).Single(r => r.Name == "rebase-target");
+    await repo.CreateBranchAsync("rebase-source", checkout: true, initial);
+    await File.WriteAllTextAsync(Path.Combine(root, "new-source.txt"), "source\n");
+    await repo.CommitAsync("Source update", ["new-source.txt"]);
+    try { await repo.RebaseBranchAsync(target, "obsolete-branch"); throw new InvalidOperationException("Stale branch was accepted."); }
+    catch (GitException error) when (error.Message.Contains("changed", StringComparison.Ordinal)) { }
+    await repo.RebaseBranchAsync(target, "rebase-source");
+    Check((await repo.HistoryAsync("HEAD", 0, 1)).Single().Parents.Single() == target.Hash &&
+          File.Exists(Path.Combine(root, "new-target.txt")), "rebase reapplies commits on the requested target");
 }
 
 static async Task Identity(string directory)

@@ -1,14 +1,14 @@
 # Branchline for Windows
 
-Windows preview of Branchline. The workspace follows the macOS app with repository tabs, Projects, Commit, side-by-side and unified diffs, and the shared Git Log and Terminal dock.
+Branchline for Windows puts repository tabs, Project, Commit, diffs, Git Log and Terminal in one workspace.
 
-## Run the preview
+## Run Branchline
 
 1. Install Git for Windows and the .NET 10 Desktop Runtime for your machine's architecture.
 2. Extract the x64 or ARM64 ZIP and run `Branchline.exe`.
 3. Open an existing repository with Ctrl+O or choose Open Demo. The demo uses a local Git remote.
 
-The builds are framework-dependent and the preview ZIP is unsigned. The macOS DMG is published separately.
+Choose the package for your operating system and architecture from the same GitHub release. When a newer version is available, the download button above Terminal installs the verified package and reopens your workspace.
 
 | Keys | Action |
 | --- | --- |
@@ -24,7 +24,7 @@ The builds are framework-dependent and the preview ZIP is unsigned. The macOS DM
 | Ctrl+F / Ctrl+S | Search Git Log / save file |
 | Ctrl+Delete / Ctrl+Z | Delete and restore a working file from the Commit file list |
 
-Selecting a branch in Git Log browses its history. Use the branch menu to check out a local branch. Fetch and Push can be cancelled. The Play button lists npm scripts from a project's root `package.json` and runs the selected script in the terminal. It needs Node.js and npm on PATH. The Terminal dock runs a native shell through ConPTY with a bounded text transcript. It currently has a separate command field and does not render full-screen terminal apps.
+Selecting a branch in Git Log browses its history. Right-click a branch to compare, check out, merge, or rebase. Git Log also supports author and file history filters. Fetch and Push can be cancelled. The Play button runs npm scripts from the project's `package.json` and uses Node.js and npm on PATH. Terminal sessions use Windows ConPTY and support full-screen console programs.
 
 ## Build and test
 
