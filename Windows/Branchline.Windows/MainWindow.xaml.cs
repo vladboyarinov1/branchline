@@ -1434,7 +1434,11 @@ public partial class MainWindow : Window
         StatusLine.ToolTip = message;
     }
 
-    private void ShowError(Exception ex) => SetStatus(ex.Message);
+    private void ShowError(Exception ex)
+    {
+        if (smokeMode) Console.Error.WriteLine(ex);
+        SetStatus(ex.Message);
+    }
 
     private static CancellationToken Restart(ref CancellationTokenSource? slot)
     {
@@ -1506,7 +1510,7 @@ public partial class MainWindow : Window
         var emptyMemory = Memory();
         var clock = Stopwatch.StartNew();
         await OpenPathAsync(repo);
-        if (active?.Status is not { } status) throw new InvalidOperationException("The repository did not open.");
+        if (active?.Status is not { } status) throw new InvalidOperationException("The repository did not open. " + StatusLine.Text);
         long openMs = clock.ElapsedMilliseconds;
         var repositoryMemory = Memory();
         var file = status.Files.FirstOrDefault(x => !x.IsUntracked) ?? throw new InvalidOperationException("Fixture has no tracked change.");
@@ -1546,6 +1550,7 @@ public partial class MainWindow : Window
             png.Save(stream);
         }
         bool editAndUndo = false;
+        bool npmScriptRan = false;
         if (!large && active is { } target)
         {
             var untracked = status.Files.Single(change => change.IsUntracked);
@@ -1565,13 +1570,27 @@ public partial class MainWindow : Window
             var scripts = await ProjectActions.FindScriptsAsync(target.Git.Root);
             if (!scripts.Contains("format")) throw new InvalidOperationException("The npm script was not discovered.");
             editAndUndo = true;
+            await RunScriptAsync(target, "format");
+            if (ActiveShell() is not { Ended: false } shell)
+                throw new InvalidOperationException("The npm script did not open a shell. " + StatusLine.Text);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            while (!npmScriptRan)
+            {
+                var output = shell.Transcript.ToString();
+                npmScriptRan = output.Split('\n').Any(line => line.Trim() == "branchline-format-smoke")
+                    && output.Contains("npm exited with code 0.", StringComparison.Ordinal);
+                if (npmScriptRan) break;
+                if (shell.Ended || timeout.IsCancellationRequested)
+                    throw new InvalidOperationException("The terminal did not finish the npm script. " + output);
+                await Task.Delay(150);
+            }
         }
         await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new
         {
             scenario = large ? "large" : "small",
             repositoryOpenMs = openMs, diffMs, historyFirstPageMs, historyAllPagesMs, historyInitialRows,
             historyRows = history.Count, changedFiles = status.Files.Count, diffRows = patchRows,
-            editDeleteUndoAndNpmDiscovery = editAndUndo,
+            editDeleteUndoAndNpmDiscovery = editAndUndo, npmScriptRan,
             memory = new { empty = emptyMemory, repository = repositoryMemory, diff = diffMemory, history = historyMemory },
             architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString()
         }, new JsonSerializerOptions { WriteIndented = true }));

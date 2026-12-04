@@ -204,18 +204,19 @@
               </DockPanel>
               <Grid Grid.Row="1" Margin="8,0,8,8">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="200" MinWidth="120"/><ColumnDefinition Width="6"/><ColumnDefinition Width="*" MinWidth="180"/><ColumnDefinition Width="6"/><ColumnDefinition Width="240" MinWidth="130"/></Grid.ColumnDefinitions>
-                <ListBox x:Name="BranchList" SelectionChanged="BranchSelected" DisplayMemberPath="Title" PreviewMouseRightButtonDown="SelectRowUnderPointer" AutomationProperties.Name="Branches and tags"/>
+                <ListBox x:Name="BranchList" SelectionChanged="BranchSelected" DisplayMemberPath="Title" PreviewMouseRightButtonDown="SelectRowUnderPointer"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Branches and tags"/>
                 <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
-                <ListBox x:Name="HistoryList" Grid.Column="2" SelectionChanged="CommitSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer" ScrollViewer.ScrollChanged="HistoryScrolled" AutomationProperties.Name="Commit history">
+                <ListBox x:Name="HistoryList" Grid.Column="2" SelectionChanged="CommitSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer"
+                         ScrollViewer.ScrollChanged="HistoryScrolled" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Commit history">
                   <ListBox.ItemTemplate>
                     <DataTemplate DataType="{x:Type local:HistoryRow}">
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding GraphWidth}"/><ColumnDefinition Width="*"/><ColumnDefinition Width="108"/><ColumnDefinition Width="94"/></Grid.ColumnDefinitions>
                         <local:CommitGraph Row="{Binding}" Height="24" Margin="0,-1" ClipToBounds="True"/>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
-                          <TextBlock Text="{Binding Subject}" Margin="0,0,5,0"/>
-                          <TextBlock Text="{Binding Refs}" Foreground="{StaticResource Accent}"/>
-                        </StackPanel>
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" ToolTip="{Binding Subject}">
+                          <Run Text="{Binding Subject}"/><Run Text="{Binding Refs, StringFormat='  {0}'}" Foreground="{StaticResource Accent}"/>
+                        </TextBlock>
                         <TextBlock Grid.Column="2" Text="{Binding Author}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="7,0,0,0"/>
                         <TextBlock Grid.Column="3" Text="{Binding Date}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                       </Grid>

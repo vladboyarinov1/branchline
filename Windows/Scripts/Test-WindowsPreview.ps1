@@ -32,7 +32,7 @@ function New-SmallFixture([string] $Repository) {
     git -C $Repository commit --quiet -m 'Add project README'
 
     [System.IO.File]::WriteAllText($source, "namespace Demo;`n`npublic record Counter(int Count);`n")
-    [System.IO.File]::WriteAllText($package, '{"name":"branchline-smoke","private":true,"scripts":{"format":"node -e \"console.log(42)\"","test":"node --test"}}' + "`n")
+    [System.IO.File]::WriteAllText($package, '{"name":"branchline-smoke","private":true,"scripts":{"format":"node -e \"console.log(''branchline-format-smoke'')\"","test":"node --test"}}' + "`n")
     git -C $Repository add src/Counter.cs package.json
     git -C $Repository commit --quiet -m 'Add counter model'
     git -C $Repository branch sample/next
