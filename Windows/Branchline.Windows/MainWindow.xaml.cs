@@ -1673,7 +1673,8 @@ public partial class MainWindow : Window
         }
 
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        WindowAppearance.VerifyCaption(this);
+        if (!WindowAppearance.Apply(this))
+            throw new InvalidOperationException("Windows did not accept the dark caption colors.");
         if (!large && screenshot is not null) CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".welcome.png"));
         var emptyMemory = Memory();
         var clock = Stopwatch.StartNew();

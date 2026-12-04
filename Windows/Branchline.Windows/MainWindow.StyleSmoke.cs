@@ -85,7 +85,8 @@ public partial class MainWindow
         {
             dialog.Show();
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            WindowAppearance.VerifyCaption(dialog);
+            if (!WindowAppearance.Apply(dialog))
+                throw new InvalidOperationException("Windows did not accept the dark dialog caption colors.");
             var grid = (Grid)dialog.Content;
             var heading = grid.Children.OfType<TextBlock>().Single();
             var messageArea = grid.Children.OfType<ScrollViewer>().Single();
