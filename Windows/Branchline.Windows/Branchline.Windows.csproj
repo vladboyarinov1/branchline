@@ -9,6 +9,7 @@
     <AssemblyName>Branchline</AssemblyName>
     <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../VERSION').Trim())</Version>
     <RootNamespace>Branchline.Windows</RootNamespace>
+    <ApplicationIcon>Assets/Branchline.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>

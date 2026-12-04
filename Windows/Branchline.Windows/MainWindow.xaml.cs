@@ -61,6 +61,7 @@ public partial class MainWindow : Window
     private string? dock;
     private string? sidebar = "commit";
     private bool switching, historyLoading, historyHasMore, editorLoading, editorDirty, closing, closed;
+    private bool historyNeedsRefresh;
     private int historyGeneration;
     private string historyLoadedSearch = "";
     private string? gitOperation;
@@ -76,6 +77,7 @@ public partial class MainWindow : Window
         this.smokeMode = smokeMode;
         saved = smokeMode ? SavedSession.Empty() : SavedSession.Load();
         InitializeComponent();
+        FitInitialWindow();
         SourceInitialized += (_, _) => WindowAppearance.Apply(this);
         HistoryList.ItemsSource = history;
         rememberedSidebar = Math.Clamp(saved.SidebarWidth, 224, 560);
@@ -88,6 +90,8 @@ public partial class MainWindow : Window
         DiffSplitter.SizeChanged += (_, _) => UpdateDiffWidth();
         DiffRows.SizeChanged += (_, _) => UpdateDiffWidth();
         Workbench.SizeChanged += (_, _) => { if (dock is not null) ApplyDockHeight(); };
+        TopWorkspace.SizeChanged += (_, _) =>
+            SidebarWidth.MaxWidth = Math.Clamp(TopWorkspace.ActualWidth - SideSplitter.Width - EditorColumn.MinWidth, 224, 560);
         historyDebounce.Tick += async (_, _) => { historyDebounce.Stop(); if (dock == "history") await ReloadHistoryAsync(); };
         saveDebounce.Tick += async (_, _) => { saveDebounce.Stop(); await SaveCurrentAsync(); };
         refreshDebounce.Tick += async (_, _) => { refreshDebounce.Stop(); await RefreshAsync(true); };
@@ -98,6 +102,16 @@ public partial class MainWindow : Window
             StartReleaseCheck();
         };
         Closing += CloseWindow;
+    }
+
+    private void FitInitialWindow()
+    {
+        var workArea = SystemParameters.WorkArea;
+        if (workArea.Width <= 0 || workArea.Height <= 0) return;
+        MinWidth = Math.Min(MinWidth, workArea.Width);
+        MinHeight = Math.Min(MinHeight, workArea.Height);
+        Width = Math.Min(Width, workArea.Width);
+        Height = Math.Min(Height, workArea.Height);
     }
 
     internal async Task RestoreAsync()
@@ -214,7 +228,7 @@ public partial class MainWindow : Window
             SidebarWidth.Width = new GridLength(0);
             SidebarGutter.Width = new GridLength(0);
             HideBottomDock();
-            StatusLine.Text = "";
+            SetStatus("");
             BranchLabel.Text = "Branch";
             AheadText.Text = BehindText.Text = "";
             AheadText.Visibility = BehindText.Visibility = Visibility.Collapsed;
@@ -359,14 +373,16 @@ public partial class MainWindow : Window
             if (!ReferenceEquals(target, active)) return;
             UpdateScriptsButton();
             var previous = target.Status;
-            bool newHead = previous is not null && previous.Head != status.Head;
+            bool historyChanged = previous is { } known && (known.Branch != status.Branch || known.Head != status.Head ||
+                known.Upstream != status.Upstream || known.Ahead != status.Ahead || known.Behind != status.Behind);
             var unchanged = previous is { } old && old.Branch == status.Branch && old.Upstream == status.Upstream &&
                 old.Head == status.Head && old.Ahead == status.Ahead &&
                 old.Behind == status.Behind && old.Files.SequenceEqual(status.Files);
-            target.Status = status;
             var pending = (status.Files.Any(f => f.IsConflicted) || gitOperation is not null || !unchanged)
                 ? await target.Git.OperationAsync(token) : null;
             token.ThrowIfCancellationRequested();
+            // A cancelled refresh must leave the last displayed snapshot available for comparison.
+            target.Status = status;
             gitOperation = pending;
             OperationLabel.Text = pending ?? "";
             OperationControls.Visibility = pending is null ? Visibility.Collapsed : Visibility.Visible;
@@ -377,7 +393,11 @@ public partial class MainWindow : Window
                 return;
             }
             ApplyStatus(target, status);
-            if (newHead && dock == "history" && !historyLoading) await ReloadHistoryAsync();
+            if (historyChanged)
+            {
+                InvalidateHistory();
+                if (dock == "history") await ReloadHistoryAsync();
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (ReferenceEquals(target, active)) ShowError(ex); }
@@ -390,7 +410,7 @@ public partial class MainWindow : Window
         BehindText.Text = status.Behind == 0 ? "" : $"↙ {status.Behind}";
         AheadText.Visibility = status.Ahead == 0 ? Visibility.Collapsed : Visibility.Visible;
         BehindText.Visibility = status.Behind == 0 ? Visibility.Collapsed : Visibility.Visible;
-        StatusLine.Text = target.Git.Root;
+        SetStatus(target.Git.Root);
         var present = status.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         target.Included.IntersectWith(present);
         if (target.SelectedPath is null && sidebar == "commit" && !smokeMode)
@@ -640,7 +660,7 @@ public partial class MainWindow : Window
     private void ToggleSidebar(string panel)
     {
         if (active is null) return;
-        if (SidebarWidth.ActualWidth >= 224) rememberedSidebar = SidebarWidth.ActualWidth;
+        if (sidebar is not null) rememberedSidebar = Math.Clamp(SidebarWidth.Width.Value, 224, 560);
         sidebar = sidebar == panel ? null : panel;
         ApplySidebar();
         if (sidebar == "project" && ProjectTree.ItemsSource is null) PopulateProjectTree();
@@ -678,7 +698,7 @@ public partial class MainWindow : Window
         if (panel != "terminal") DetachTerminalView();
         SetActive(HistoryButton, panel == "history");
         SetActive(TerminalButton, panel == "terminal");
-        if (panel == "history" && BranchList.ItemsSource is null) await ReloadHistoryAsync();
+        if (panel == "history" && (BranchList.ItemsSource is null || historyNeedsRefresh)) await ReloadHistoryAsync();
         if (panel == "terminal")
         {
             if (initializeShell) await ShowCurrentShellAsync();
@@ -704,6 +724,12 @@ public partial class MainWindow : Window
 
     private void ApplyDockHeight() =>
         DockHeight.Height = new GridLength(Math.Clamp(rememberedDock, 105, Math.Max(105, Workbench.ActualHeight - 281)));
+
+    private void InvalidateHistory()
+    {
+        historyNeedsRefresh = true;
+        Cancel(ref logRequest);
+    }
 
     private async Task ReloadHistoryAsync()
     {
@@ -743,6 +769,7 @@ public partial class MainWindow : Window
             historyLoadedSearch = filter;
             switching = false;
             historyHasMore = commits.Count > PageSize;
+            historyNeedsRefresh = false;
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (!token.IsCancellationRequested) ShowError(ex); }
@@ -799,7 +826,7 @@ public partial class MainWindow : Window
 
     private async Task LoadNextHistoryPageAsync()
     {
-        if (!historyHasMore || historyLoading || dock != "history" || active is not { } target ||
+        if (!historyHasMore || historyLoading || historyNeedsRefresh || dock != "history" || active is not { } target ||
             history.Count >= MaxHistoryRows) return;
         historyLoading = true;
         int generation = historyGeneration;
@@ -869,16 +896,33 @@ public partial class MainWindow : Window
         {
             var refs = await target.Git.RefsAsync();
             if (!ReferenceEquals(target, active)) return;
-            var menu = new ContextMenu { PlacementTarget = BranchButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            var menu = new ContextMenu
+            {
+                PlacementTarget = BranchButton,
+                Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+                MinWidth = 180, MaxHeight = 360,
+            };
+            System.Windows.Automation.AutomationProperties.SetName(menu, "Branches");
             var browse = new MenuItem { Header = "Browse Git Log" };
             browse.Click += async (_, _) => await OpenDockAsync("history");
             menu.Items.Add(browse);
             AddBranchParityItems(menu, target);
-            menu.Items.Add(new Separator());
-            foreach (var reference in refs.Where(r => r.Kind == GitRefKind.Local).Take(120))
+            bool canSwitch = operation is null && gitOperation is null;
+            var branches = refs.Where(reference => reference.Kind == GitRefKind.Local)
+                .OrderByDescending(reference => reference.IsCurrent).Take(120).ToArray();
+            if (branches.Length > 0) menu.Items.Add(new Separator());
+            foreach (var reference in branches)
             {
-                var item = new MenuItem { Header = reference.Name, IsCheckable = true, IsChecked = reference.IsCurrent, IsEnabled = !reference.IsCurrent };
-                item.Click += async (_, _) => await MutateAsync(t => target.Git.CheckoutAsync(reference, t), true);
+                var name = new TextBlock { Text = reference.Name, MaxWidth = 280 };
+                var item = new MenuItem
+                {
+                    Header = name, ToolTip = reference.Name, IsCheckable = reference.IsCurrent,
+                    IsChecked = reference.IsCurrent, IsEnabled = canSwitch && !reference.IsCurrent,
+                };
+                System.Windows.Automation.AutomationProperties.SetName(item, reference.Name);
+                if (reference.IsCurrent)
+                    System.Windows.Automation.AutomationProperties.SetItemStatus(item, "Current branch");
+                else item.Click += async (_, _) => await CheckoutFromBranchMenuAsync(target, reference);
                 menu.Items.Add(item);
             }
             BranchButton.ContextMenu = menu;
@@ -1158,10 +1202,18 @@ public partial class MainWindow : Window
         try { await action(request.Token); success = true; }
         catch (OperationCanceledException) { failure = "Operation cancelled."; }
         catch (Exception ex) { failure = ex.Message; }
-        finally { operation = null; SetNetworkState(null); }
+        finally
+        {
+            operation = null;
+            SetNetworkState(null);
+            if (updateHistory && ReferenceEquals(active, target)) InvalidateHistory();
+            if (actionStatus is not null && StatusLine.Text == actionStatus)
+                SetStatus(active?.Git.Root ?? "");
+        }
         await RefreshAsync(true);
-        if (updateHistory && dock == "history") await ReloadHistoryAsync();
-        if (failure is not null) SetStatus(failure);
+        if (updateHistory && historyNeedsRefresh && dock == "history" && ReferenceEquals(active, target))
+            await ReloadHistoryAsync();
+        if (failure is not null && operation is null && ReferenceEquals(active, target)) SetStatus(failure);
         return success;
     }
 
@@ -1169,7 +1221,7 @@ public partial class MainWindow : Window
     {
         FetchButton.IsEnabled = UpdateButton.IsEnabled = PushButton.IsEnabled = active is not null && operation is null;
         CancelOperation.Visibility = label is "Fetching…" or "Pushing…" ? Visibility.Visible : Visibility.Collapsed;
-        if (label is not null) StatusLine.Text = label;
+        if (label is not null) SetStatus(label);
     }
 
     private void CancelNetwork(object sender, RoutedEventArgs e) => operation?.Cancel();
@@ -1203,6 +1255,22 @@ public partial class MainWindow : Window
             await OpenEditorAsync(item.Path);
     }
 
+    private async void ReopenSelectedProjectFile(object sender, MouseButtonEventArgs e)
+    {
+        if (EditorPanel.IsVisible || e.OriginalSource is not DependencyObject source) return;
+        if (ItemsControl.ContainerFromElement(null, source) is TreeViewItem
+            { IsSelected: true, DataContext: ProjectNode { IsDirectory: false, IsPlaceholder: false } item })
+            await OpenEditorAsync(item.Path);
+    }
+
+    private async void OpenSelectedProjectFile(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || e.KeyboardDevice.Modifiers != ModifierKeys.None ||
+            ProjectTree.SelectedItem is not ProjectNode { IsDirectory: false, IsPlaceholder: false } item) return;
+        e.Handled = true;
+        await OpenEditorAsync(item.Path);
+    }
+
     private async void EditCurrentFile(object sender, RoutedEventArgs e)
     {
         if (currentFile is { } file && currentSource != DiffSource.Commit)
@@ -1211,22 +1279,29 @@ public partial class MainWindow : Window
 
     private async Task OpenEditorAsync(string path)
     {
-        if (active is not { } target || !await FinishEditorAsync() || !ReferenceEquals(target, active)) return;
+        if (active is not { } target) return;
         long version = ++editorVersion;
         try
         {
             string full = Path.GetFullPath(path, target.Git.Root);
+            if (string.Equals(fileBuffer?.Path, full, StringComparison.OrdinalIgnoreCase)) return;
             if (!SafeWorkingPath(target.Git.Root, full)) throw new IOException("The selected file is outside the working tree or is a link.");
             bool readOnly = new FileInfo(full).Length > FileBuffer.Limit;
             var buffer = readOnly ? null : await FileBuffer.LoadAsync(full);
             var text = buffer?.BaseText ?? await FileBuffer.PreviewLargeFileAsync(full);
             if (version != editorVersion || !ReferenceEquals(target, active)) return;
+            while (fileBuffer is not null && editorDirty)
+            {
+                if (!await SaveCurrentAsync() || version != editorVersion || !ReferenceEquals(target, active)) return;
+            }
             Cancel(ref previewRequest);
             fileBuffer = buffer;
             editorLoading = true;
             Editor.IsReadOnly = readOnly;
             EditorSaveButton.Visibility = readOnly ? Visibility.Collapsed : Visibility.Visible;
+            Editor.IsUndoEnabled = false;
             Editor.Text = text;
+            Editor.IsUndoEnabled = true;
             editorLoading = false;
             editorDirty = false;
             EditorTitle.Text = Path.GetRelativePath(target.Git.Root, full) + (readOnly ? "  ·  Preview" : "");
@@ -1296,9 +1371,13 @@ public partial class MainWindow : Window
 
     private async Task<bool> FinishEditorAsync()
     {
-        ++editorVersion;
-        if (!await SaveCurrentAsync()) return false;
+        long version = ++editorVersion;
+        while (fileBuffer is not null && editorDirty)
+        {
+            if (!await SaveCurrentAsync() || version != editorVersion) return false;
+        }
         fileBuffer = null;
+        editorDirty = false;
         EditorPanel.Visibility = Visibility.Collapsed;
         DiffPanel.Visibility = active is not null ? Visibility.Visible : Visibility.Collapsed;
         if (Editor.Text.Length > 0) Editor.Clear();
@@ -1631,7 +1710,7 @@ public partial class MainWindow : Window
                     new Dictionary<string, string>(saved.Drafts, StringComparer.OrdinalIgnoreCase);
                 foreach (var repo in workspaces) drafts[repo.Git.Root] = repo.Draft;
                 new SavedSession(workspaces.Select(w => w.Git.Root).ToArray(), active?.Git.Root, drafts,
-                    SidebarWidth.ActualWidth > 100 ? SidebarWidth.ActualWidth : rememberedSidebar,
+                    sidebar is null ? rememberedSidebar : Math.Clamp(SidebarWidth.Width.Value, 224, 560),
                     rememberedDock, IsUnified, FavoritePreferences).Save();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1722,6 +1801,7 @@ public partial class MainWindow : Window
         bool npmScriptRan = false;
         bool terminalDockRestored = false;
         bool popupContrastVerified = false;
+        bool gitOperationFeedbackVerified = false;
         object? terminalMemory = null;
         if (!large && active is { } target)
         {
@@ -1787,6 +1867,21 @@ public partial class MainWindow : Window
             if (saveTask is not null) await saveTask;
             var edited = await File.ReadAllTextAsync(path);
             if (!edited.EndsWith(line, StringComparison.Ordinal)) throw new InvalidOperationException("The editor did not autosave.");
+            bool editorDisappeared = false;
+            DependencyPropertyChangedEventHandler trackEditor = (_, change) => editorDisappeared |= change.NewValue is false;
+            EditorPanel.IsVisibleChanged += trackEditor;
+            try
+            {
+                Editor.AppendText("Save on switch.\n");
+                await OpenEditorAsync("README.md");
+                if (editorDisappeared || EditorTitle.Text != "README.md" || Editor.CanUndo)
+                    throw new InvalidOperationException("Switching files hid the editor or carried over its undo history.");
+                await OpenEditorAsync(untracked.Path);
+                edited = await File.ReadAllTextAsync(path);
+                if (!edited.EndsWith("Save on switch.\n", StringComparison.Ordinal))
+                    throw new InvalidOperationException("Switching files lost unsaved edits.");
+            }
+            finally { EditorPanel.IsVisibleChanged -= trackEditor; }
             await DeleteWorkingFileAsync(target, untracked);
             if (File.Exists(path)) throw new InvalidOperationException("Deleting an untracked file did not remove it.");
             await UndoDeletionAsync(target);
@@ -1825,6 +1920,8 @@ public partial class MainWindow : Window
                 CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".terminal.png"));
             await VerifyPopupAppearanceAsync(screenshot);
             popupContrastVerified = true;
+            await VerifyGitOperationFeedbackAsync(target);
+            gitOperationFeedbackVerified = true;
         }
         if (layoutFailures.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, layoutFailures));
         await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new
@@ -1833,6 +1930,7 @@ public partial class MainWindow : Window
             repositoryOpenMs = openMs, diffMs, historyFirstPageMs, historyAllPagesMs, historyInitialRows,
             historyRows = history.Count, changedFiles = status.Files.Count, diffRows = patchRows,
             editDeleteUndoAndNpmDiscovery = editAndUndo, npmScriptRan, terminalDockRestored, popupContrastVerified,
+            gitOperationFeedbackVerified,
             memory = new { empty = emptyMemory, repository = repositoryMemory, diff = diffMemory, history = historyMemory, terminal = terminalMemory },
             architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString()
         }, new JsonSerializerOptions { WriteIndented = true }));
@@ -1842,6 +1940,9 @@ public partial class MainWindow : Window
     {
         Point Position(FrameworkElement element) => element.TranslatePoint(new Point(), this);
         double Center(FrameworkElement element) => Position(element).Y + element.ActualHeight / 2;
+        if (new[] { BranchButton, FetchButton, UpdateButton, PushButton }.Any(button =>
+            Math.Abs(Center(button) - Center(BranchButton)) > 1 || Position(button).X + button.ActualWidth > ActualWidth))
+            throw new InvalidOperationException("The toolbar buttons are not centered within the window.");
         if (CommitPanel.IsVisible && (Math.Abs(Position(CommitHeading).X - Position(CommitMessage).X) > 1 ||
             (DiffPanel.IsVisible && Math.Abs(Center(CommitHeading) - Center(DiffTitle)) > 1)))
             throw new InvalidOperationException("The Commit form and panel headers do not share their alignment.");

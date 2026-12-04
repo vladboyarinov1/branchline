@@ -40,17 +40,7 @@ public partial class MainWindow
 
         AddGitMenuItem(menu, "Show in Log", () => SetHistoryScopeAsync(target, reference.FullName, null));
         if (!reference.IsCurrent)
-            AddGitMenuItem(menu, "Checkout", async () =>
-            {
-                if (!ReferenceEquals(target, active)) return;
-                await MutateAsync(async token =>
-                {
-                    await target.Git.CheckoutAsync(reference, token);
-                    target.Revision = "HEAD";
-                    target.HistoryPath = null;
-                    if (ReferenceEquals(target, active)) RefreshHistoryFilterControls();
-                }, updateHistory: true);
-            }, canMutate);
+            AddGitMenuItem(menu, "Checkout", () => CheckoutFromBranchMenuAsync(target, reference), canMutate);
 
         AddGitMenuItem(menu, "New Branch from Selected…", () => CreateBranchFromAsync(target, reference.FullName), canMutate);
         if (!reference.IsCurrent)
@@ -81,6 +71,19 @@ public partial class MainWindow
             Clipboard.SetText(reference.Hash);
             return Task.CompletedTask;
         }, !string.IsNullOrEmpty(reference.Hash));
+    }
+
+    private async Task CheckoutFromBranchMenuAsync(WorkspaceState target, GitRef reference)
+    {
+        if (!ReferenceEquals(target, active) || operation is not null || gitOperation is not null ||
+            !await FinishEditorAsync() || !ReferenceEquals(target, active)) return;
+        await MutateAsync(async token =>
+        {
+            await target.Git.CheckoutAsync(reference, token);
+            target.Revision = "HEAD";
+            target.HistoryPath = null;
+            if (ReferenceEquals(target, active)) RefreshHistoryFilterControls();
+        }, updateHistory: true);
     }
 
     private void AddCommitParityItems(ContextMenu menu, WorkspaceState target, CommitEntry commit)

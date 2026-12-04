@@ -65,6 +65,21 @@ public partial class MainWindow
                 throw new InvalidOperationException("The branch menu did not use the application palette.");
             var item = menu.Items.OfType<MenuItem>().First();
             VerifyContrast(item.Foreground, surface.Background, "Branch menu");
+            var current = menu.Items.OfType<MenuItem>().Single(branch => branch.IsChecked);
+            var separator = menu.Items.OfType<Separator>().Single();
+            if (item.Template.FindName("MenuHeader", item) is not ContentPresenter header ||
+                current.Template.FindName("MenuHeader", current) is not ContentPresenter currentHeader ||
+                current.Template.FindName("MenuRow", current) is not Border currentRow ||
+                current.Template.FindName("MenuCheck", current) is not FrameworkElement check ||
+                separator.Template.FindName("MenuRule", separator) is not Border rule)
+                throw new InvalidOperationException("The branch menu uses fallback Windows styles.");
+            VerifyContrast(current.Foreground, surface.Background, "Current branch");
+            var labelX = header.TranslatePoint(new Point(), surface).X;
+            if (Math.Abs(currentHeader.TranslatePoint(new Point(), surface).X - labelX) > 1 ||
+                Math.Abs(rule.TranslatePoint(new Point(), surface).X - labelX) > 1 ||
+                Math.Abs(rule.ActualHeight - 1) > 1 || currentRow.Opacity != 1 || !check.IsVisible ||
+                current.IsEnabled || menu.Items.IndexOf(current) != menu.Items.IndexOf(separator) + 1)
+                throw new InvalidOperationException("The branch menu did not align its labels or distinguish the current branch.");
             if (screenshot is not null) CaptureSmokeSurface(surface, Path.ChangeExtension(screenshot, ".branches.png"));
         }
         finally { menu.IsOpen = false; }
@@ -150,6 +165,38 @@ public partial class MainWindow
             if (screenshot is not null) CaptureSmokeSurface(push, Path.ChangeExtension(screenshot, ".push-preview.png"));
         }
         finally { push.Close(); }
+    }
+
+    private async Task VerifyGitOperationFeedbackAsync(WorkspaceState target)
+    {
+        await OpenDockAsync("history");
+        if (!BranchList.Items.OfType<BranchRow>().Any(row => row.Reference is { IsCurrent: true, Ahead: 1 }))
+            throw new InvalidOperationException("The push fixture did not start with one outgoing commit.");
+        await OpenDockAsync("terminal", initializeShell: false);
+
+        var outgoing = await target.Git.GetPushPreviewAsync();
+        if (!await MutateAsync(token => target.Git.PushAsync(outgoing, token), updateHistory: true, actionStatus: "Pushing…"))
+            throw new InvalidOperationException($"The fixture push failed. {StatusLine.Text}");
+        var pushed = await target.Git.GetPushPreviewAsync();
+        if (pushed.Commits.Count != 0 || target.Status?.Ahead != 0 || AheadText.Visibility != Visibility.Collapsed ||
+            StatusLine.Text != target.Git.Root)
+            throw new InvalidOperationException("The push did not clear the outgoing count and activity text.");
+        await OpenDockAsync("history");
+        if (!BranchList.Items.OfType<BranchRow>().Any(row => row.Reference is { IsCurrent: true, Ahead: 0 }))
+            throw new InvalidOperationException("Git Log showed the old outgoing count after reopening the dock.");
+        await OpenDockAsync("terminal", initializeShell: false);
+
+        if (!await MutateAsync(target.Git.FetchAsync, updateHistory: true, actionStatus: "Fetching…") || StatusLine.Text != target.Git.Root)
+            throw new InvalidOperationException("An up-to-date fetch left an incorrect status.");
+        if (!await MutateAsync(target.Git.UpdateAsync, updateHistory: true, actionStatus: "Updating…") || StatusLine.Text != target.Git.Root)
+            throw new InvalidOperationException("An up-to-date update left an incorrect status.");
+
+        var pending = MutateAsync(token => Task.Delay(Timeout.Infinite, token), updateHistory: true, actionStatus: "Fetching…");
+        var canCancel = CancelOperation.Visibility == Visibility.Visible && !PushButton.IsEnabled;
+        CancelNetwork(this, new RoutedEventArgs());
+        if (await pending || !canCancel || CancelOperation.Visibility != Visibility.Collapsed || !PushButton.IsEnabled ||
+            StatusLine.Text != "Operation cancelled.")
+            throw new InvalidOperationException("Cancelling a fetch did not restore the idle controls and show its result.");
     }
 
     private static void VerifyContrast(Brush foreground, Brush background, string surface)

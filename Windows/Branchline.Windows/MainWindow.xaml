@@ -19,7 +19,7 @@
             <Path Data="M 4,6 L 4,12 M 4,9 C 8,9 10,8 10,5 M 6,4 A 2,2 0 1 1 2,4 A 2,2 0 1 1 6,4 M 12,3 A 2,2 0 1 1 8,3 A 2,2 0 1 1 12,3 M 6,14 A 2,2 0 1 1 2,14 A 2,2 0 1 1 6,14"
                   Stroke="{StaticResource Accent}" StrokeThickness="1.25" Width="13" Height="16" Stretch="Uniform" VerticalAlignment="Center"/>
             <TextBlock x:Name="BranchLabel" Text="Branch" MaxWidth="156" Margin="7,0,0,0" VerticalAlignment="Center"
-                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             <Path Data="M 0,0 L 3.5,3.5 L 7,0" Stroke="{StaticResource Muted}" StrokeThickness="1.2"
                   Margin="7,0,0,0" VerticalAlignment="Center"/>
           </StackPanel>
@@ -74,7 +74,7 @@
       <Grid Grid.Column="1" x:Name="Workbench">
         <Grid.RowDefinitions><RowDefinition Height="*" MinHeight="275"/><RowDefinition x:Name="DockGutter" Height="0"/><RowDefinition x:Name="DockHeight" Height="0"/></Grid.RowDefinitions>
         <Grid x:Name="TopWorkspace">
-          <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarWidth" Width="285"/><ColumnDefinition x:Name="SidebarGutter" Width="6"/><ColumnDefinition Width="*" MinWidth="275"/></Grid.ColumnDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarWidth" Width="285"/><ColumnDefinition x:Name="SidebarGutter" Width="6"/><ColumnDefinition x:Name="EditorColumn" Width="*" MinWidth="275"/></Grid.ColumnDefinitions>
           <Border x:Name="SideCard" Style="{StaticResource PanelCard}">
             <Grid>
               <Grid x:Name="CommitPanel">
@@ -96,8 +96,10 @@
                         <CheckBox IsChecked="{Binding Included, Mode=OneWay}" Click="ToggleInclusion" IsEnabled="{Binding CanInclude}" AutomationProperties.Name="{Binding Title}"/>
                         <TextBlock x:Name="ChangeType" Grid.Column="1" Text="{Binding Type}" Foreground="{Binding Tone}" FontWeight="SemiBold"
                                    FontSize="10" Width="24" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <TextBlock x:Name="ChangeTitle" Grid.Column="2" Text="{Binding Title}" Foreground="{Binding Tone}" VerticalAlignment="Center" ToolTip="{Binding Hint}"/>
-                        <TextBlock Grid.Column="3" Text="{Binding Detail}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="92"/>
+                        <TextBlock x:Name="ChangeTitle" Grid.Column="2" Text="{Binding Title}" Foreground="{Binding Tone}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Hint}"/>
+                        <TextBlock Grid.Column="3" Text="{Binding Detail}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="92"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Hint}"/>
                       </Grid>
                       <DataTemplate.Triggers>
                         <DataTrigger Binding="{Binding File}" Value="{x:Null}">
@@ -152,7 +154,8 @@
                 </DockPanel>
                 <TreeView x:Name="ProjectTree" Grid.Row="1" Margin="8,0,8,8" Background="Transparent" BorderThickness="0" Padding="0" PreviewMouseRightButtonDown="ProjectTreeContext"
                     VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling"
-                    TreeViewItem.Expanded="ExpandProjectDirectory" SelectedItemChanged="ProjectFileSelected" AutomationProperties.Name="Project files">
+                    TreeViewItem.Expanded="ExpandProjectDirectory" SelectedItemChanged="ProjectFileSelected"
+                    PreviewMouseLeftButtonDown="ReopenSelectedProjectFile" PreviewKeyDown="OpenSelectedProjectFile" AutomationProperties.Name="Project files">
                   <TreeView.ItemContainerStyle>
                     <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
                       <Style.Triggers>
@@ -185,7 +188,8 @@
               </Grid>
             </Grid>
           </Border>
-          <GridSplitter x:Name="SideSplitter" Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
+          <GridSplitter x:Name="SideSplitter" Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent"
+                        ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Resize sidebar and editor"/>
           <Border Grid.Column="2" Style="{StaticResource PanelCard}">
             <Grid>
               <Grid x:Name="DiffPanel">
@@ -199,7 +203,7 @@
                     <Button x:Name="EditButton" Content="Edit" Click="EditCurrentFile" ToolTip="Edit working copy"/>
                   </StackPanel>
                   <TextBlock x:Name="DiffTitle" FontWeight="SemiBold" Text="Diff" VerticalAlignment="Center" Margin="0,0,8,0"
-                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                             TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </DockPanel>
                 <Grid Grid.Row="1" Background="{StaticResource Control}">
                   <Grid.ColumnDefinitions><ColumnDefinition x:Name="DiffLeft" Width="*"/><ColumnDefinition x:Name="DiffDivider" Width="4"/><ColumnDefinition x:Name="DiffRight" Width="*"/></Grid.ColumnDefinitions>
@@ -247,7 +251,7 @@
                     <Button Content="Close" Click="CloseEditor"/>
                   </StackPanel>
                   <TextBlock x:Name="EditorTitle" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"
-                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                             TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </DockPanel>
                 <TextBox x:Name="Editor" Grid.Row="1" FontFamily="{StaticResource CodeFont}" BorderThickness="0" Background="Transparent"
                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AcceptsReturn="True" AcceptsTab="True"
@@ -326,7 +330,8 @@
                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       <TextBlock x:Name="FavoriteBranchMark" Text="★" Foreground="{StaticResource Accent}" Visibility="Collapsed"
                                  FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                      <TextBlock x:Name="BranchLabel" Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="BranchLabel" Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                 ToolTip="{Binding Title}"/>
                       <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="BranchAhead" Text="{Binding AheadLabel}" Foreground="{StaticResource Green}" Margin="6,0,0,0"/>
                         <TextBlock x:Name="BranchBehind" Text="{Binding BehindLabel}" Foreground="{StaticResource Blue}" Margin="6,0,0,0"/>
@@ -390,10 +395,11 @@
                         <ColumnDefinition Width="2*" MaxWidth="112"/><ColumnDefinition Width="94"/>
                       </Grid.ColumnDefinitions>
                       <local:CommitGraph Row="{Binding}" Height="24" Margin="0,-1" ClipToBounds="True"/>
-                      <TextBlock Grid.Column="1" VerticalAlignment="Center" ToolTip="{Binding Description}">
+                      <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}">
                         <Run Text="{Binding Subject, Mode=OneWay}"/><Run Text="{Binding Refs, Mode=OneWay, StringFormat='  {0}'}" Foreground="{StaticResource Accent}"/>
                       </TextBlock>
-                      <TextBlock Grid.Column="2" Text="{Binding Author}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="7,0,0,0"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Author}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="7,0,0,0"
+                                 TextTrimming="CharacterEllipsis" ToolTip="{Binding Author}"/>
                       <TextBlock Grid.Column="3" Text="{Binding Date}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                     </Grid>
                   </DataTemplate>
@@ -427,7 +433,8 @@
     </Grid>
     <DockPanel Grid.Row="2" Margin="12,0,10,0">
       <Button x:Name="CancelOperation" Visibility="Collapsed" DockPanel.Dock="Right" Content="Cancel" MinHeight="21" Padding="6,0" Click="CancelNetwork"/>
-      <TextBlock x:Name="StatusLine" Style="{StaticResource MutedText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock x:Name="StatusLine" Style="{StaticResource MutedText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                 ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.LiveSetting="Polite"/>
     </DockPanel>
   </Grid>
 </Window>
