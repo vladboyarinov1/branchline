@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -46,6 +47,7 @@ public partial class MainWindow : Window
     private readonly bool smokeMode;
     private WorkspaceState? active;
     private HistoryGraphLayout graph = new();
+    private (string Root, string Head, string Upstream, IReadOnlyDictionary<string, CommitDirection> Directions)? trackedCommits;
     private CancellationTokenSource? refreshRequest, previewRequest, logRequest, commitRequest, operation;
     private FileSystemWatcher? watcher;
     private FileBuffer? fileBuffer;
@@ -157,6 +159,7 @@ public partial class MainWindow : Window
         HistorySearch.Text = workspace?.Search ?? "";
         ChangesList.ItemsSource = null;
         BranchList.ItemsSource = null;
+        BranchSearch.Clear();
         CommitFiles.ItemsSource = null;
         CommitDetail.Text = "";
         ProjectTree.ItemsSource = null;
@@ -691,19 +694,28 @@ public partial class MainWindow : Window
         historyHasMore = false;
         try
         {
-            var refs = await target.Git.RefsAsync(token);
             var filter = target.Search.Trim();
-            var commits = await ReadHistoryAsync(target, 0, filter, token);
+            var readRefs = target.Git.RefsAsync(token);
+            var readCommits = ReadHistoryAsync(target, 0, filter, token);
+            await Task.WhenAll(readRefs, readCommits);
+            var refs = await readRefs;
+            var commits = await readCommits;
+            var directions = await ReadCommitDirectionsAsync(target, refs, token);
             token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(target, active) || generation != historyGeneration) return;
             var rows = new List<BranchRow> { new("All branches", null, null), new("HEAD (current)", null, "HEAD") };
-            rows.AddRange(refs.Select(reference => new BranchRow($"{(reference.IsCurrent ? "● " : "   ")}{reference.Name}" +
+            rows.AddRange(refs.OrderBy(reference => reference.Kind)
+                .ThenByDescending(reference => target.FavoriteRefs.Contains(reference.FullName))
+                .Select(reference => new BranchRow($"{(target.FavoriteRefs.Contains(reference.FullName) ? "★ " : reference.IsCurrent ? "● " : "   ")}{reference.Name}" +
                 (reference.Ahead == 0 ? "" : $"  ↗{reference.Ahead}") + (reference.Behind == 0 ? "" : $"  ↙{reference.Behind}"), reference, reference.FullName)));
             switching = true;
-            BranchList.ItemsSource = rows;
+            var grouped = new ListCollectionView(rows);
+            grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(BranchRow.Group)));
+            grouped.Filter = BranchMatchesSearch;
+            BranchList.ItemsSource = grouped;
             BranchList.SelectedItem = rows.FirstOrDefault(b => b.Revision == target.Revision);
             history.Clear();
-            graph = new();
+            graph = new(directions);
             AppendHistory(commits);
             CommitFiles.ItemsSource = null;
             CommitDetail.Text = "";
@@ -715,6 +727,40 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (!token.IsCancellationRequested) ShowError(ex); }
         finally { if (generation == historyGeneration) historyLoading = false; }
+    }
+
+    private async Task<IReadOnlyDictionary<string, CommitDirection>?> ReadCommitDirectionsAsync(
+        WorkspaceState target, IReadOnlyList<GitRef> refs, CancellationToken token)
+    {
+        var branch = refs.FirstOrDefault(r => r.Kind == GitRefKind.Local && r.FullName == target.Revision)
+            ?? refs.FirstOrDefault(r => r.IsCurrent);
+        if (branch is null || branch.Ahead + branch.Behind == 0 || branch.Upstream is not { } link ||
+            refs.FirstOrDefault(r => r.FullName == link)?.Hash is not { } upstream) return null;
+        if (trackedCommits is { } known && (known.Root, known.Head, known.Upstream) == (target.Git.Root, branch.Hash, upstream))
+            return known.Directions;
+        try
+        {
+            var directions = await target.Git.CommitDirectionsAsync(branch.Hash, upstream, token);
+            trackedCommits = (target.Git.Root, branch.Hash, upstream, directions);
+            return directions;
+        }
+        catch (GitException) { return null; }
+    }
+
+    private bool BranchMatchesSearch(object item)
+    {
+        var query = BranchSearch.Text.Trim();
+        return query.Length == 0 || item is BranchRow row &&
+            (row.Title.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Revision?.Contains(query, StringComparison.OrdinalIgnoreCase) == true);
+    }
+
+    private void FilterBranches(object sender, TextChangedEventArgs e)
+    {
+        if (switching || BranchList.ItemsSource is not ListCollectionView view) return;
+        switching = true;
+        view.Refresh();
+        BranchList.SelectedItem = view.OfType<BranchRow>().FirstOrDefault(row => row.Revision == active?.Revision);
+        switching = false;
     }
 
     private static Task<IReadOnlyList<CommitEntry>> ReadHistoryAsync(WorkspaceState target, int offset, string filter, CancellationToken token)
@@ -933,42 +979,108 @@ public partial class MainWindow : Window
         if (active is not { } target || operation is not null) return;
         try
         {
-            var preview = await target.Git.GetPushPreviewAsync();
-            if (!ReferenceEquals(target, active)) return;
-            if (preview.RequiresUpdate) { StatusLine.Text = "The destination has incoming changes. Fetch and update before pushing."; return; }
-            if (!preview.CanPush) { StatusLine.Text = "No outgoing commits to push."; return; }
-            if (!ShowPushPreview(preview)) return;
+            var snapshot = await target.Git.StatusAsync();
+            if (!ReferenceEquals(target, active) || operation is not null) return;
+            if (snapshot.Branch is null) { SetStatus("Check out a local branch first."); return; }
+            if (snapshot.Head is null) { SetStatus("Make a commit before pushing."); return; }
+            var remotes = snapshot.Upstream is null ? await target.Git.RemotesAsync() : [];
+            if (!ReferenceEquals(target, active) || operation is not null) return;
+            if (ShowPushPreview(target, snapshot, remotes) is not { } preview || !ReferenceEquals(target, active)) return;
             await MutateAsync(t => target.Git.PushAsync(preview, t), true, "Pushing…");
         }
         catch (Exception ex) { if (ReferenceEquals(target, active)) ShowError(ex); }
     }
 
-    private bool ShowPushPreview(PushPreview preview)
+    private PushPreview? ShowPushPreview(WorkspaceState target, RepositoryStatus snapshot, IReadOnlyList<string> remotes)
     {
         var dialog = new Window
         {
-            Owner = this, Title = "Push commits", Width = 560, Height = 375, MinWidth = 390, MinHeight = 250,
+            Owner = this, Title = "Push Commits", Width = 580, Height = 410, MinWidth = 400, MinHeight = 310,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = (Brush)FindResource("Panel"), Foreground = (Brush)FindResource("Text")
+            ShowInTaskbar = false, Background = (Brush)FindResource("Panel"), Foreground = (Brush)FindResource("Text")
         };
         var body = new DockPanel { Margin = new(15) };
+        var route = new StackPanel { Margin = new(0, 0, 0, 9) };
+        DockPanel.SetDock(route, Dock.Top); body.Children.Add(route);
         var destination = new TextBlock
         {
-            Text = $"{preview.Remote}  /  {preview.Destination.Replace("refs/heads/", "", StringComparison.Ordinal)}",
-            FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new(0, 0, 0, 9)
+            FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis
         };
-        DockPanel.SetDock(destination, Dock.Top); body.Children.Add(destination);
+        route.Children.Add(destination);
+        var remote = new ComboBox
+        {
+            ItemsSource = remotes, MinWidth = 140, Margin = new(8, 0, 0, 0),
+            SelectedItem = remotes.Contains("origin") ? "origin" : remotes.FirstOrDefault()
+        };
+        System.Windows.Automation.AutomationProperties.SetName(remote, "Push remote");
+        if (remotes.Count > 1)
+        {
+            var remoteRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 9, 0, 0) };
+            remoteRow.Children.Add(new TextBlock { Text = "Remote", VerticalAlignment = VerticalAlignment.Center });
+            remoteRow.Children.Add(remote);
+            route.Children.Add(remoteRow);
+        }
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 8, 0, 0) };
         var cancel = new Button { Content = "Cancel", IsCancel = true, MinWidth = 76 };
-        var confirm = new Button { Content = "Push", IsDefault = true, MinWidth = 76, Style = (Style)FindResource("Outlined") };
-        confirm.Click += (_, _) => dialog.DialogResult = true;
+        var confirm = new Button { Content = "Push", IsDefault = true, IsEnabled = false, MinWidth = 76, Style = (Style)FindResource("Outlined") };
         buttons.Children.Add(cancel); buttons.Children.Add(confirm);
         DockPanel.SetDock(buttons, Dock.Bottom); body.Children.Add(buttons);
-        var names = preview.Commits.Select(c => $"{c.Hash[..Math.Min(8, c.Hash.Length)]}   {c.Subject}").ToList();
-        if (preview.HasMore) names.Add("Additional outgoing commits are included.");
-        body.Children.Add(new ListBox { ItemsSource = names });
+        var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("Muted"), Margin = new(0, 6, 0, 0) };
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(note, System.Windows.Automation.AutomationLiveSetting.Polite);
+        DockPanel.SetDock(note, Dock.Bottom); body.Children.Add(note);
+        var commits = new ListBox();
+        ScrollViewer.SetHorizontalScrollBarVisibility(commits, ScrollBarVisibility.Disabled);
+        System.Windows.Automation.AutomationProperties.SetName(commits, "Outgoing commits");
+        body.Children.Add(commits);
         dialog.Content = body;
-        return dialog.ShowDialog() == true;
+
+        CancellationTokenSource? request = null;
+        PushPreview? loaded = null;
+        async Task LoadAsync()
+        {
+            request?.Cancel();
+            request?.Dispose();
+            var source = request = new CancellationTokenSource();
+            var token = source.Token;
+            loaded = null;
+            confirm.IsEnabled = false;
+            commits.ItemsSource = null;
+            var selectedRemote = remote.SelectedItem as string;
+            destination.Text = snapshot.Upstream is { } upstream ? $"{snapshot.Branch}  →  {upstream}"
+                : selectedRemote is null ? snapshot.Branch : $"{snapshot.Branch}  →  {selectedRemote}/{snapshot.Branch}";
+            destination.ToolTip = destination.Text;
+            if (snapshot.Upstream is null && selectedRemote is null)
+            {
+                note.Text = "Add a Git remote before pushing.";
+                return;
+            }
+            note.Text = "Loading commits…";
+            try
+            {
+                var preview = await target.Git.GetPushPreviewAsync(selectedRemote, token);
+                token.ThrowIfCancellationRequested();
+                if (preview.Branch != $"refs/heads/{snapshot.Branch}" || preview.Head != snapshot.Head ||
+                    preview.SetUpstream != (snapshot.Upstream is null) || (snapshot.Upstream is null && preview.Remote != selectedRemote))
+                    throw new GitException("The branch or push destination changed. Open the preview again.");
+                destination.Text = $"{snapshot.Branch}  →  {preview.Remote}/{preview.Destination["refs/heads/".Length..]}";
+                destination.ToolTip = destination.Text;
+                var names = preview.Commits.Select(c => $"{c.Hash[..Math.Min(8, c.Hash.Length)]}   {c.Subject}").ToList();
+                if (preview.HasMore) names.Add("Additional outgoing commits are included.");
+                commits.ItemsSource = names;
+                note.Text = preview.RequiresUpdate ? "Fetch and update the branch before pushing."
+                    : preview.Commits.Count == 0 ? (preview.SetUpstream ? "This branch will be published." : "No commits to push.") : "";
+                loaded = preview;
+                confirm.IsEnabled = preview.CanPush;
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception exception) { if (!token.IsCancellationRequested) note.Text = exception.Message; }
+        }
+
+        dialog.Loaded += async (_, _) => await LoadAsync();
+        remote.SelectionChanged += async (_, _) => await LoadAsync();
+        dialog.Closed += (_, _) => { request?.Cancel(); request?.Dispose(); };
+        confirm.Click += (_, _) => { if (loaded?.CanPush == true) dialog.DialogResult = true; };
+        return dialog.ShowDialog() == true ? loaded : null;
     }
 
     private async void CommitOnly(object sender, RoutedEventArgs e) => await MakeCommitAsync(false);
@@ -1234,11 +1346,7 @@ public partial class MainWindow : Window
     private async Task ObserveTerminalAsync(ShellTab shell)
     {
         await shell.Display.DrainAsync(shell.IsTask);
-        if (shell.View is { } view)
-        {
-            view.AllowDirectInput = false;
-            view.CursorVisible = false;
-        }
+        if (shell.View is { } view) view.CursorVisible = false;
         if (!closing && ActiveShell() == shell && shell.Display.Error is { } error) SetStatus(error);
     }
 
@@ -1271,7 +1379,6 @@ public partial class MainWindow : Window
                 ScreenBackground = ((SolidColorBrush)FindResource("Panel")).Color,
                 ScreenForeground = ((SolidColorBrush)FindResource("Text")).Color,
                 ScrollbackLines = TerminalDisplaySession.ScrollbackLines,
-                AllowDirectInput = !shell.Ended,
                 CursorVisible = !shell.Ended,
                 ClipToBounds = true
             };
@@ -1365,6 +1472,13 @@ public partial class MainWindow : Window
         if (key == Key.F7 && modifiers is ModifierKeys.None or ModifierKeys.Shift) JumpToHunk(modifiers == ModifierKeys.None);
         else if (key == Key.F5 && modifiers == ModifierKeys.None) Refresh(this, e);
         else if (key == Key.F12 && modifiers == ModifierKeys.Alt) await OpenDockAsync("terminal", true);
+        else if (key == Key.F1 && modifiers == ModifierKeys.None) await ShowActionPicker(search: true, shortcutsOnly: true);
+        else if (key == Key.A && modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) await ShowActionPicker(search: true);
+        else if (key == Key.V && modifiers == (ModifierKeys.Control | ModifierKeys.Alt)) await ShowActionPicker(search: false);
+        else if (key == Key.A && modifiers == (ModifierKeys.Control | ModifierKeys.Alt)) await RunStageShortcutAsync();
+        else if (key == Key.Z && modifiers == (ModifierKeys.Control | ModifierKeys.Alt)) await RunRollbackShortcutAsync();
+        else if (key == Key.M && modifiers == (ModifierKeys.Control | ModifierKeys.Alt)) ToggleAmendShortcut();
+        else if (key == Key.Enter && modifiers == ModifierKeys.Control && CommitMessage.IsKeyboardFocusWithin) await MakeCommitAsync(false);
         else if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.K) await ShowPushAsync();
         else if (modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && key == Key.K) await MakeCommitAsync(true);
         else if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key is Key.Left or Key.Right)
@@ -1556,6 +1670,21 @@ public partial class MainWindow : Window
         object? terminalMemory = null;
         if (!large && active is { } target)
         {
+            double previousWidth = Width, previousHeight = Height;
+            Width = MinWidth;
+            Height = MinHeight;
+            ReleaseUpdateButton.Visibility = Visibility.Visible;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            if (HistoryList.ActualWidth < 175 || DiffLeft.ActualWidth < 125 || DiffRight.ActualWidth < 125 ||
+                ReleaseUpdateButton.TranslatePoint(new Point(), Workbench).Y >= TerminalButton.TranslatePoint(new Point(), Workbench).Y)
+                throw new InvalidOperationException("The compact workbench layout is unusable.");
+            if (screenshot is not null) CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".compact.png"));
+            ReleaseUpdateButton.Visibility = Visibility.Collapsed;
+            Width = previousWidth;
+            Height = previousHeight;
+            BranchSearch.Text = "sample/next";
+            if (BranchList.Items.Count != 1) throw new InvalidOperationException("Branch search did not filter the tree.");
+            BranchSearch.Clear();
             await RunGitParitySmokeAsync(target, screenshot is null ? null : Path.Combine(Path.GetDirectoryName(screenshot)!, "branch-comparison.png"));
             var untracked = status.Files.Single(change => change.IsUntracked);
             string path = Path.Combine(target.Git.Root, untracked.Path);

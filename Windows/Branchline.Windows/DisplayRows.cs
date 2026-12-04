@@ -9,10 +9,13 @@ namespace Branchline.Windows;
 public sealed record ChangeRow(FileChange? File, string Title, string Detail, string Type,
     Brush Tone, Thickness Indent, bool? Included, bool CanInclude, string Hint, string? Group = null);
 
-public sealed record BranchRow(string Title, GitRef? Reference, string? Revision);
+public sealed record BranchRow(string Title, GitRef? Reference, string? Revision)
+{
+    public string Group => Reference?.Kind switch { GitRefKind.Local => "Local", GitRefKind.Remote => "Remote", GitRefKind.Tag => "Tags", _ => "" };
+}
 
 public sealed record HistoryRow(CommitEntry Commit, int Lane, int PreviousLength, int NextLength,
-    (int From, int To, int Color)[] Edges)
+    (int From, int To, int Color)[] Edges, CommitDirection Direction = CommitDirection.Shared)
 {
     public const int VisibleLanes = 8;
     public GridLength GraphWidth => new(82);
@@ -20,9 +23,15 @@ public sealed record HistoryRow(CommitEntry Commit, int Lane, int PreviousLength
     public string Author => Commit.Author;
     public string Refs => Commit.Refs;
     public string Date => Commit.Date.ToLocalTime().ToString("MMM d, HH:mm", CultureInfo.CurrentCulture);
+    public string Description => Direction switch
+    {
+        CommitDirection.Outgoing => $"Outgoing commit · {Subject}",
+        CommitDirection.Incoming => $"Incoming commit · {Subject}",
+        _ => Subject
+    };
 }
 
-internal sealed class HistoryGraphLayout
+internal sealed class HistoryGraphLayout(IReadOnlyDictionary<string, CommitDirection>? directions = null)
 {
     private readonly List<string> active = [];
 
@@ -57,7 +66,8 @@ internal sealed class HistoryGraphLayout
             if (next >= 0) edges.Add((position, next, next));
         }
 
-        return new HistoryRow(commit, position, previous.Length, active.Count, edges.ToArray());
+        return new HistoryRow(commit, position, previous.Length, active.Count, edges.ToArray(),
+            directions?.GetValueOrDefault(commit.Hash) ?? CommitDirection.Shared);
     }
 }
 
@@ -65,6 +75,8 @@ public sealed class CommitGraph : FrameworkElement
 {
     private static readonly Brush[] Colors = new[] { "#5CC66A", "#72B3FA", "#C392F0", "#F2B35E", "#EA7D92", "#57C6B4" }
         .Select(hex => new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex))).Select(Freeze).ToArray();
+    private static readonly Brush Outgoing = Freeze(new SolidColorBrush(Color.FromRgb(92, 220, 159)));
+    private static readonly Brush Incoming = Freeze(new SolidColorBrush(Color.FromRgb(148, 193, 255)));
 
     public static readonly DependencyProperty RowProperty = DependencyProperty.Register(
         nameof(Row), typeof(HistoryRow), typeof(CommitGraph), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -76,16 +88,18 @@ public sealed class CommitGraph : FrameworkElement
         if (Row is not { } row) return;
         static double X(int lane) => Math.Min(lane, HistoryRow.VisibleLanes - 1) * 9 + 6;
         double middle = RenderSize.Height / 2;
+        var brush = row.Direction switch { CommitDirection.Outgoing => Outgoing, CommitDirection.Incoming => Incoming, _ => Colors[row.Lane % Colors.Length] };
         foreach (var (from, to, color) in row.Edges)
         {
             if (from >= HistoryRow.VisibleLanes && to >= HistoryRow.VisibleLanes) continue;
-            var pen = new Pen(Colors[color % Colors.Length], 1.35);
+            var pen = new Pen(from == row.Lane && row.Direction != CommitDirection.Shared ? brush : Colors[color % Colors.Length], 1.35);
             if (from != row.Lane) dc.DrawLine(pen, new Point(X(from), 0), new Point(X(to), RenderSize.Height));
             else dc.DrawLine(pen, new Point(X(from), middle), new Point(X(to), RenderSize.Height));
         }
-        var brush = Colors[row.Lane % Colors.Length];
         if (row.Lane < row.PreviousLength) dc.DrawLine(new Pen(brush, 1.35), new Point(X(row.Lane), 0), new Point(X(row.Lane), middle));
-        dc.DrawEllipse(brush, null, new Point(X(row.Lane), middle), 3.25, 3.25);
+        var center = new Point(X(row.Lane), middle);
+        if (row.Direction == CommitDirection.Shared) dc.DrawEllipse(brush, null, center, 3.25, 3.25);
+        else dc.DrawEllipse(brush, new Pen(brush, 1.25), center, 3.55, 3.55);
     }
 
     private static Brush Freeze(SolidColorBrush brush) { brush.Freeze(); return brush; }

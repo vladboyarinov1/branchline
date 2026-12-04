@@ -169,6 +169,9 @@ public sealed partial class GitRepository
         else args = [head, "--not", $"--remotes={destination.Remote}"];
         var result = await ReadAsync(["log", "--max-count=101", "--no-show-signature", "-z", $"--format={CommitFormat}",
             .. args, "--"], token).ConfigureAwait(false);
+        if (branch != await BranchAsync(token).ConfigureAwait(false) ||
+            head != await TryCommitHashAsync(branch, token).ConfigureAwait(false))
+            throw new GitException("The branch changed. Open the push preview again.");
         var commits = ParseCommits(result.Text);
         return new PushPreview(destination.Remote, destination.Target, commits.Take(100).ToArray())
         {

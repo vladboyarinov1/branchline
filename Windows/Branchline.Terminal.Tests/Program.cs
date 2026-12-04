@@ -85,6 +85,8 @@ static async Task VerifyFullscreenAsync(CancellationToken token)
     var drain = display.DrainAsync(isTask: false, token);
     try
     {
+        await WaitForAsync(() => HasLine(display, FullscreenFixture.MainScreen), token);
+        display.Write("f"u8);
         await WaitForAsync(() => display.Buffer.IsAlternate && HasLine(display, FullscreenFixture.Ready), token);
         Require(!HasLine(display, FullscreenFixture.MainScreen), "Original scrollback appeared in the alternate screen.");
         var clipboardRequests = 0;
@@ -144,13 +146,16 @@ internal static class FullscreenFixture
             !SetConsoleMode(input, (inputMode & ~CookedInput) | VirtualTerminalInput))
             throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not enable raw terminal mode.");
 
-        Console.Write($"{MainScreen}\r\n\x1b[?1049h\x1b[2J\x1b[?25l\x1b[3;4H\x1b[32m{Ready}\x1b[0m\r\n");
+        Console.Write($"{MainScreen}\r\n");
         try
         {
             using var stream = Console.OpenStandardInput();
+            if (stream.ReadByte() != 'f')
+                throw new InvalidOperationException("The terminal did not send the fullscreen action.");
+            Console.Write($"\x1b[?1049h\x1b[2J\x1b[?25l\x1b[3;4H\x1b[32m{Ready}\x1b[0m\r\n");
             if (stream.ReadByte() != 27 || stream.ReadByte() != '[' || stream.ReadByte() != 'A')
                 throw new InvalidOperationException("The terminal did not send the Up key sequence.");
-            if (Console.WindowWidth != 100 || Console.WindowHeight != 30)
+            if (!SpinWait.SpinUntil(() => Console.WindowWidth == 100 && Console.WindowHeight == 30, TimeSpan.FromSeconds(2)))
                 throw new InvalidOperationException($"Unexpected native dimensions: {Console.WindowWidth}×{Console.WindowHeight}.");
         }
         finally

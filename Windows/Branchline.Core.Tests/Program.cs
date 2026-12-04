@@ -63,6 +63,13 @@ try
     await Git(peer, "push");
     await repo.FetchAsync();
     Check((await repo.StatusAsync()).Behind == 1 && !File.Exists(Path.Combine(root, "incoming.txt")), "fetch does not update worktree");
+    var trackingRefs = await repo.RefsAsync();
+    var tracked = trackingRefs.Single(reference => reference.IsCurrent);
+    var upstream = trackingRefs.Single(reference => reference.FullName == tracked.Upstream);
+    var incoming = await repo.CommitDirectionsAsync(tracked.Hash, upstream.Hash);
+    Check(incoming.Count == 1 && incoming[upstream.Hash] == CommitDirection.Incoming, "incoming commit direction");
+    var outgoing = await repo.CommitDirectionsAsync(upstream.Hash, tracked.Hash);
+    Check(outgoing.Count == 1 && outgoing[upstream.Hash] == CommitDirection.Outgoing, "outgoing commit direction");
     var needsUpdate = await repo.GetPushPreviewAsync();
     Check(needsUpdate is { RequiresUpdate: true, CanPush: false }, "push preview flags remote changes");
     await repo.UpdateAsync();
@@ -205,10 +212,10 @@ static async Task VerifyBranchWorkflows(string temp)
     try { await repo.MergeBranchAsync(feature, "main"); throw new InvalidOperationException("Dirty branch was accepted."); }
     catch (GitException error) when (error.Message.Contains("tracked changes", StringComparison.Ordinal)) { }
     await repo.RollbackAsync(workingChange);
-    Check((await File.ReadAllTextAsync(Path.Combine(root, shared))) == "base\nstaged\n" &&
+    Check((await File.ReadAllLinesAsync(Path.Combine(root, shared))).SequenceEqual(["base", "staged"]) &&
           (await repo.StatusAsync()).Files.Single(f => f.Path == shared) is { IsStaged: true, Worktree: '.' },
         "rollback removes only unstaged changes");
-    await Git(root, "restore", "--staged", "--worktree", "--", shared);
+    await Git(root, "--literal-pathspecs", "restore", "--staged", "--worktree", "--", shared);
 
     try { await repo.DeleteBranchAsync(feature); throw new InvalidOperationException("Unmerged branch was deleted."); }
     catch (GitException) { }
@@ -230,6 +237,21 @@ static async Task VerifyBranchWorkflows(string temp)
     await repo.RebaseBranchAsync(target, "rebase-source");
     Check((await repo.HistoryAsync("HEAD", 0, 1)).Single().Parents.Single() == target.Hash &&
           File.Exists(Path.Combine(root, "new-target.txt")), "rebase reapplies commits on the requested target");
+
+    var alternate = Path.Combine(temp, "alternate remote.git");
+    var primary = Path.Combine(temp, "primary remote.git");
+    await Git(temp, "init", "--bare", alternate);
+    await Git(temp, "init", "--bare", primary);
+    await Git(root, "remote", "add", "primary", primary);
+    await Git(root, "remote", "add", "alternate", alternate);
+    var alternatePreview = await repo.GetPushPreviewAsync(remote: "alternate");
+    var primaryPreview = await repo.GetPushPreviewAsync(remote: "primary");
+    Check(alternatePreview is { Remote: "alternate", CanPush: true, SetUpstream: true } &&
+          primaryPreview is { Remote: "primary", CanPush: true, SetUpstream: true },
+        "explicit remote selection builds separate push previews");
+    await repo.PushAsync(alternatePreview);
+    Check((await repo.StatusAsync()).Upstream == "alternate/rebase-source" &&
+          (await repo.GetPushPreviewAsync()).CanPush == false, "push only publishes through the chosen remote");
 }
 
 static async Task Identity(string directory)

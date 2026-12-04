@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - windows-preview
     paths:
       - Windows/**
       - .github/workflows/windows.yml
