@@ -1,0 +1,8 @@
+<Application x:Class="Branchline.Windows.App"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  ThemeMode="Dark" ShutdownMode="OnMainWindowClose">
+  <Application.Resources>
+    <ResourceDictionary Source="Theme.xaml" />
+  </Application.Resources>
+</Application>

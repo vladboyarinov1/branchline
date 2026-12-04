@@ -6,6 +6,8 @@ I built Branchline for the part of coding that comes after the edits. Whether yo
 
 [**Download for macOS**](https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline.dmg) · [Project website](https://vladboyarinov1.github.io/branchline/) · [Watch the demo](https://github.com/vladboyarinov1/branchline/releases/download/v1.0.21/Branchline-demo.mp4)
 
+[Windows preview](Windows/README.md)
+
 macOS 14 or later · Apple Silicon and Intel
 
 [Install with Homebrew](docs/installation.md#homebrew) · [Plain-text project guide](llms.txt)

@@ -1,0 +1,144 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using Branchline.Core;
+
+namespace Branchline.Windows;
+
+internal sealed class WorkspaceState(GitRepository repository)
+{
+    internal GitRepository Git { get; } = repository;
+    internal RepositoryStatus? Status { get; set; }
+    internal string Draft { get; set; } = "";
+    internal bool IndexMode { get; set; }
+    internal bool Amend { get; set; }
+    internal HashSet<string> Included { get; } = new(StringComparer.Ordinal);
+    internal HashSet<string> SeenChanges { get; } = new(StringComparer.Ordinal);
+    internal string? SelectedPath { get; set; }
+    internal PreviewSnapshot? Preview { get; set; }
+    internal string? Revision { get; set; }
+    internal string Search { get; set; } = "";
+    internal bool StartingShell { get; set; }
+    internal ObservableCollection<ShellTab> Shells { get; } = [];
+    internal int ActiveShell { get; set; }
+}
+
+internal sealed record PreviewSnapshot(FileChange File, DiffSource Source, string Patch, bool Unified,
+    IReadOnlyList<PatchRow> Rows);
+
+internal sealed class ShellTab(TerminalSession session, string title)
+{
+    internal TerminalSession Session { get; } = session;
+    internal TerminalTranscript Transcript { get; } = new();
+    public string Title { get; } = title;
+    internal bool Ended { get; set; }
+    internal List<string> History { get; } = [];
+    internal int HistoryPosition { get; set; }
+}
+
+internal sealed record SavedSession(string[] Roots, string? Active, Dictionary<string, string> Drafts,
+    double SidebarWidth, double DockHeight, bool Unified)
+{
+    private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Branchline");
+    private static readonly string FileName = Path.Combine(Folder, "workspace.json");
+    internal static string DataDirectory => Folder;
+
+    internal static SavedSession Load()
+    {
+        try
+        {
+            if (File.Exists(FileName) && new FileInfo(FileName).Length < 1_048_576)
+                return JsonSerializer.Deserialize<SavedSession>(File.ReadAllText(FileName)) ?? Empty();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        return Empty();
+    }
+
+    internal static SavedSession Empty() => new([], null, new(StringComparer.OrdinalIgnoreCase), 285, 290, false);
+
+    internal void Save()
+    {
+        Directory.CreateDirectory(Folder);
+        var temporary = FileName + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, JsonSerializer.Serialize(this));
+            File.Move(temporary, FileName, overwrite: true);
+        }
+        finally { File.Delete(temporary); }
+    }
+}
+
+public sealed class ProjectNode(string path, bool directory, bool placeholder = false)
+{
+    public string Path { get; } = path;
+    public string Name { get; } = placeholder ? "…" : System.IO.Path.GetFileName(path.TrimEnd(System.IO.Path.DirectorySeparatorChar));
+    public bool IsDirectory { get; } = directory;
+    public bool IsPlaceholder { get; } = placeholder;
+    public string Icon => IsDirectory ? "▱" : FileKinds.Badge(Path);
+    public ObservableCollection<ProjectNode> Children { get; } = directory ? [new("", false, true)] : [];
+    internal bool Loaded { get; set; }
+
+    internal static IReadOnlyList<ProjectNode> List(string path) =>
+        new DirectoryInfo(path).EnumerateFileSystemInfos()
+            .Where(item => !item.Name.Equals(".git", StringComparison.OrdinalIgnoreCase)
+                && !item.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            .OrderByDescending(item => item.Attributes.HasFlag(FileAttributes.Directory))
+            .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(item => new ProjectNode(item.FullName, item.Attributes.HasFlag(FileAttributes.Directory)))
+            .ToArray();
+}
+
+internal static class FileKinds
+{
+    internal static string Badge(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".tsx" => "TSX", ".ts" => "TS", ".jsx" => "JSX", ".js" or ".mjs" or ".cjs" => "JS",
+        ".cs" => "C#", ".swift" => "SW", ".py" => "PY", ".rs" => "RS",
+        ".yml" or ".yaml" => "YML", ".json" => "{}", ".md" => "MD", ".css" => "CSS",
+        ".html" => "<>", ".png" or ".jpg" or ".jpeg" or ".svg" or ".webp" => "IMG",
+        _ => "FILE"
+    };
+}
+
+internal sealed record FileBuffer(string Path, string BaseText, Encoding Encoding)
+{
+    internal const int Limit = 512 * 1024;
+
+    internal static async Task<FileBuffer> LoadAsync(string path)
+    {
+        var attrs = File.GetAttributes(path);
+        if (attrs.HasFlag(FileAttributes.Directory) || attrs.HasFlag(FileAttributes.ReparsePoint))
+            throw new IOException("Only regular text files can be edited.");
+        await using var stream = File.OpenRead(path);
+        if (stream.Length > Limit) throw new IOException("The editor supports text files up to 512 KiB.");
+        var bytes = new byte[stream.Length];
+        await stream.ReadExactlyAsync(bytes);
+        Encoding encoding = new UTF8Encoding(false, true);
+        if (bytes.AsSpan().StartsWith(new byte[] { 0xef, 0xbb, 0xbf })) encoding = new UTF8Encoding(true, true);
+        else if (bytes.AsSpan().StartsWith(new byte[] { 0xff, 0xfe })) encoding = new UnicodeEncoding(false, true, true);
+        else if (bytes.AsSpan().StartsWith(new byte[] { 0xfe, 0xff })) encoding = new UnicodeEncoding(true, true, true);
+        var text = encoding.GetString(bytes, encoding.GetPreamble().Length, bytes.Length - encoding.GetPreamble().Length);
+        if (text.Contains('\0')) throw new IOException("This file is binary.");
+        return new(path, text, encoding);
+    }
+
+    internal async Task<FileBuffer> SaveAsync(string text)
+    {
+        var current = await LoadAsync(Path);
+        if (current.BaseText != BaseText || current.Encoding.CodePage != Encoding.CodePage ||
+            !current.Encoding.GetPreamble().SequenceEqual(Encoding.GetPreamble()))
+            throw new IOException("The file changed on disk. Reload it before saving.");
+        if (Encoding.GetByteCount(text) + Encoding.GetPreamble().Length > Limit)
+            throw new IOException("The file is larger than 512 KiB.");
+        var temp = Path + ".branchline-" + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllTextAsync(temp, text, Encoding);
+            File.Replace(temp, Path, null);
+        }
+        finally { File.Delete(temp); }
+        return this with { BaseText = text };
+    }
+}

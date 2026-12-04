@@ -1,0 +1,94 @@
+name: Windows preview
+
+on:
+  push:
+    branches:
+      - main
+      - windows-preview
+    paths:
+      - Windows/**
+      - .github/workflows/windows.yml
+      - LICENSE
+  pull_request:
+    paths:
+      - Windows/**
+      - .github/workflows/windows.yml
+      - LICENSE
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Windows ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Test Git workflows
+        shell: pwsh
+        run: dotnet run --project Windows/Branchline.Core.Tests/Branchline.Core.Tests.csproj -c Release
+
+      - name: Build and package preview
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $preview = Join-Path $env:RUNNER_TEMP 'branchline-preview'
+          $app = Join-Path $preview 'Branchline'
+          $rid = 'win-${{ matrix.arch }}'
+          dotnet publish Windows/Branchline.Windows/Branchline.Windows.csproj -c Release -r $rid --self-contained false --output $app
+          Copy-Item LICENSE (Join-Path $app 'LICENSE.txt')
+          Compress-Archive -Path $app -DestinationPath (Join-Path $preview 'Branchline-Windows-${{ matrix.arch }}.zip')
+
+      - name: Launch packaged app and test Git views
+        shell: pwsh
+        run: |
+          $preview = Join-Path $env:RUNNER_TEMP 'branchline-preview'
+          $package = Join-Path $preview 'Branchline-Windows-${{ matrix.arch }}.zip'
+          $install = Join-Path $env:RUNNER_TEMP 'Branchline CI installation'
+          Expand-Archive -Path $package -DestinationPath $install
+          $exe = Join-Path $install 'Branchline/Branchline.exe'
+          & ./Windows/Scripts/Test-WindowsPreview.ps1 -ExecutablePath $exe -OutputDirectory (Join-Path $preview 'smoke')
+
+      - name: Test integrated terminal on Windows
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: dotnet run --project Windows/Branchline.Terminal.Tests/Branchline.Terminal.Tests.csproj -c Release
+
+      - name: Upload smoke report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Branchline-Windows-${{ matrix.arch }}-smoke
+          path: ${{ runner.temp }}/branchline-preview/smoke/
+          if-no-files-found: ignore
+
+      - name: Upload preview ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Branchline-Windows-${{ matrix.arch }}
+          path: ${{ runner.temp }}/branchline-preview/Branchline-Windows-${{ matrix.arch }}.zip
+          if-no-files-found: error
