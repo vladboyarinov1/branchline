@@ -7,7 +7,7 @@ Each release uses one Git commit and the same version on macOS, Windows x64, and
 3. Run **Release packages** in GitHub Actions for that tag with **Create a GitHub draft release** enabled. From a terminal, use `gh workflow run release.yml --ref v1.0.22 -f create_draft=true`.
 4. Review the logs, release notes, and artifacts. Publish the release from GitHub after checking the draft.
 
-To build candidates without creating a draft, run the workflow on a branch with the draft option off. Packaging changes on `windows-preview` also run this build. You can download all three packages and the manifest from the workflow run.
+To build candidates without creating a draft, run the workflow on a branch with the draft option off. App and packaging changes on `windows-preview` also run this build. Download all three packages and the manifest from the workflow run.
 
 The workflow builds and verifies the universal `Branchline.dmg` on macOS. It extracts and opens both Windows ZIPs on native x64 and ARM64 runners, with Git, terminal, and update checks. Release assets retain stable names so existing download links continue to work.
 

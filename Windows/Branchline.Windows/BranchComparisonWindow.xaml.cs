@@ -239,5 +239,8 @@ public partial class BranchComparisonWindow : Window
         }
     }
 
-    private sealed record ComparisonFile(FileChange File, string Status, string Display, string Hint, Brush Color);
+    private sealed record ComparisonFile(FileChange File, string Status, string Display, string Hint, Brush Color)
+    {
+        public string Type => FileKinds.Badge(File.Path);
+    }
 }

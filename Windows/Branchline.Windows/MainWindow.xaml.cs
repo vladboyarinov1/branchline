@@ -86,6 +86,7 @@ public partial class MainWindow : Window
         BeforeLabel.SizeChanged += (_, _) => UpdateDiffWidth();
         DiffSplitter.SizeChanged += (_, _) => UpdateDiffWidth();
         DiffRows.SizeChanged += (_, _) => UpdateDiffWidth();
+        Workbench.SizeChanged += (_, _) => { if (dock is not null) ApplyDockHeight(); };
         historyDebounce.Tick += async (_, _) => { historyDebounce.Stop(); if (dock == "history") await ReloadHistoryAsync(); };
         saveDebounce.Tick += async (_, _) => { saveDebounce.Stop(); await SaveCurrentAsync(); };
         refreshDebounce.Tick += async (_, _) => { refreshDebounce.Stop(); await RefreshAsync(true); };
@@ -371,12 +372,8 @@ public partial class MainWindow : Window
         StatusLine.Text = target.Git.Root;
         var present = status.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         target.Included.IntersectWith(present);
-        target.SeenChanges.IntersectWith(present);
-        foreach (var file in status.Files)
-        {
-            if (target.SeenChanges.Add(file.Path) && !file.IsUntracked && !file.IsConflicted)
-                target.Included.Add(file.Path);
-        }
+        if (target.SelectedPath is null && sidebar == "commit" && !smokeMode)
+            target.SelectedPath = status.Files.FirstOrDefault()?.Path;
         UpdateChangeRows();
     }
 
@@ -649,10 +646,9 @@ public partial class MainWindow : Window
     {
         if (active is null) return;
         if (toggle && dock == panel) { HideBottomDock(); return; }
-        if (dock is not null && DockHeight.ActualHeight > 90) rememberedDock = DockHeight.ActualHeight;
         dock = panel;
         DockGutter.Height = new GridLength(6);
-        DockHeight.Height = new GridLength(Math.Clamp(rememberedDock, 100, Math.Max(100, ActualHeight - 250)));
+        ApplyDockHeight();
         DockCard.Visibility = Visibility.Visible;
         HistoryPanel.Visibility = panel == "history" ? Visibility.Visible : Visibility.Collapsed;
         TerminalPanel.Visibility = panel == "terminal" ? Visibility.Visible : Visibility.Collapsed;
@@ -669,7 +665,6 @@ public partial class MainWindow : Window
 
     private void HideBottomDock()
     {
-        if (DockHeight.ActualHeight > 90) rememberedDock = DockHeight.ActualHeight;
         dock = null;
         DockHeight.Height = new GridLength(0);
         DockGutter.Height = new GridLength(0);
@@ -683,6 +678,9 @@ public partial class MainWindow : Window
     {
         if (DockHeight.ActualHeight > 90) rememberedDock = DockHeight.ActualHeight;
     }
+
+    private void ApplyDockHeight() =>
+        DockHeight.Height = new GridLength(Math.Clamp(rememberedDock, 105, Math.Max(105, Workbench.ActualHeight - 281)));
 
     private async Task ReloadHistoryAsync()
     {
@@ -1177,15 +1175,19 @@ public partial class MainWindow : Window
         {
             string full = Path.GetFullPath(path, target.Git.Root);
             if (!SafeWorkingPath(target.Git.Root, full)) throw new IOException("The selected file is outside the working tree or is a link.");
-            var buffer = await FileBuffer.LoadAsync(full);
+            bool readOnly = new FileInfo(full).Length > FileBuffer.Limit;
+            var buffer = readOnly ? null : await FileBuffer.LoadAsync(full);
+            var text = buffer?.BaseText ?? await FileBuffer.PreviewLargeFileAsync(full);
             if (version != editorVersion || !ReferenceEquals(target, active)) return;
             Cancel(ref previewRequest);
             fileBuffer = buffer;
             editorLoading = true;
-            Editor.Text = buffer.BaseText;
+            Editor.IsReadOnly = readOnly;
+            EditorSaveButton.Visibility = readOnly ? Visibility.Collapsed : Visibility.Visible;
+            Editor.Text = text;
             editorLoading = false;
             editorDirty = false;
-            EditorTitle.Text = Path.GetRelativePath(target.Git.Root, full);
+            EditorTitle.Text = Path.GetRelativePath(target.Git.Root, full) + (readOnly ? "  ·  Preview" : "");
             EditorPanel.Visibility = Visibility.Visible;
             DiffPanel.Visibility = Visibility.Collapsed;
         }
@@ -1590,7 +1592,7 @@ public partial class MainWindow : Window
                 foreach (var repo in workspaces) drafts[repo.Git.Root] = repo.Draft;
                 new SavedSession(workspaces.Select(w => w.Git.Root).ToArray(), active?.Git.Root, drafts,
                     SidebarWidth.ActualWidth > 100 ? SidebarWidth.ActualWidth : rememberedSidebar,
-                    DockHeight.ActualHeight > 90 ? DockHeight.ActualHeight : rememberedDock, IsUnified, FavoritePreferences).Save();
+                    rememberedDock, IsUnified, FavoritePreferences).Save();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -1675,7 +1677,7 @@ public partial class MainWindow : Window
             Height = MinHeight;
             ReleaseUpdateButton.Visibility = Visibility.Visible;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            if (HistoryList.ActualWidth < 175 || DiffLeft.ActualWidth < 125 || DiffRight.ActualWidth < 125 ||
+            if (HistoryList.ActualWidth < 175 || ChangesList.ActualHeight < 60 || DiffLeft.ActualWidth < 125 || DiffRight.ActualWidth < 125 ||
                 ReleaseUpdateButton.TranslatePoint(new Point(), Workbench).Y >= TerminalButton.TranslatePoint(new Point(), Workbench).Y)
                 throw new InvalidOperationException("The compact workbench layout is unusable.");
             if (screenshot is not null) CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".compact.png"));
@@ -1686,6 +1688,16 @@ public partial class MainWindow : Window
             if (BranchList.Items.Count != 1) throw new InvalidOperationException("Branch search did not filter the tree.");
             BranchSearch.Clear();
             await RunGitParitySmokeAsync(target, screenshot is null ? null : Path.Combine(Path.GetDirectoryName(screenshot)!, "branch-comparison.png"));
+            string oversized = Path.Combine(target.Git.Root, "preview-smoke.txt");
+            try
+            {
+                await File.WriteAllTextAsync(oversized, new string('x', FileBuffer.Limit + 20));
+                await OpenEditorAsync(oversized);
+                if (!Editor.IsReadOnly || Editor.Text.Length is 0 or > FileBuffer.Limit)
+                    throw new InvalidOperationException("The read-only large file preview did not open.");
+                await FinishEditorAsync();
+            }
+            finally { File.Delete(oversized); }
             var untracked = status.Files.Single(change => change.IsUntracked);
             string path = Path.Combine(target.Git.Root, untracked.Path);
             await OpenEditorAsync(untracked.Path);

@@ -57,7 +57,7 @@
         </StackPanel>
       </DockPanel>
       <Grid Grid.Column="1" x:Name="Workbench">
-        <Grid.RowDefinitions><RowDefinition Height="*" MinHeight="178"/><RowDefinition x:Name="DockGutter" Height="0"/><RowDefinition x:Name="DockHeight" Height="0"/></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="*" MinHeight="275"/><RowDefinition x:Name="DockGutter" Height="0"/><RowDefinition x:Name="DockHeight" Height="0"/></Grid.RowDefinitions>
         <Grid x:Name="TopWorkspace">
           <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarWidth" Width="285"/><ColumnDefinition x:Name="SidebarGutter" Width="6"/><ColumnDefinition Width="*" MinWidth="275"/></Grid.ColumnDefinitions>
           <Border x:Name="SideCard" Style="{StaticResource PanelCard}">
@@ -177,7 +177,7 @@
                 <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <DockPanel Margin="9,0">
                   <Button DockPanel.Dock="Right" Content="Close" Click="CloseEditor"/>
-                  <Button DockPanel.Dock="Right" Content="Save" Click="SaveEditor" ToolTip="Save now (Ctrl+S)"/>
+                  <Button x:Name="EditorSaveButton" DockPanel.Dock="Right" Content="Save" Click="SaveEditor" ToolTip="Save now (Ctrl+S)"/>
                   <TextBlock x:Name="EditorTitle" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0"/>
                 </DockPanel>
                 <TextBox x:Name="Editor" Grid.Row="1" FontFamily="{StaticResource CodeFont}" BorderThickness="0"
@@ -207,8 +207,20 @@
                 <Button x:Name="HistoryPathButton" DockPanel.Dock="Right" Content="File history" Click="ClearFileHistory"
                         Visibility="Collapsed" ToolTip="Clear the file history filter" MaxWidth="160"/>
                 <TextBlock DockPanel.Dock="Left" Text="Git Log" FontWeight="SemiBold" VerticalAlignment="Center" Margin="3,0,13,0"/>
-                <TextBox x:Name="HistorySearch" MaxWidth="340" HorizontalAlignment="Left" MinWidth="160" VerticalAlignment="Center"
-                         TextChanged="FilterHistory" AutomationProperties.Name="Search commits" ToolTip="Search by message, author, or hash (Ctrl+F)"/>
+                <Grid MaxWidth="340" HorizontalAlignment="Left" MinWidth="170" VerticalAlignment="Center">
+                  <TextBox x:Name="HistorySearch" TextChanged="FilterHistory" AutomationProperties.Name="Search commits"
+                           ToolTip="Search by message, author, or hash (Ctrl+F)"/>
+                  <TextBlock Text="Message or hash" Margin="7,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Text, ElementName=HistorySearch}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </Grid>
               </DockPanel>
               <Grid Grid.Row="1" Margin="8,0,8,8">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="200" MinWidth="120"/><ColumnDefinition Width="6"/><ColumnDefinition Width="*" MinWidth="180"/><ColumnDefinition Width="6"/><ColumnDefinition Width="240" MinWidth="130"/></Grid.ColumnDefinitions>
@@ -254,7 +266,7 @@
                   <ListBox.ItemTemplate>
                     <DataTemplate DataType="{x:Type local:HistoryRow}">
                       <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding GraphWidth}"/><ColumnDefinition Width="*"/><ColumnDefinition Width="108"/><ColumnDefinition Width="94"/></Grid.ColumnDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding GraphWidth}"/><ColumnDefinition Width="*"/><ColumnDefinition Width="98"/><ColumnDefinition Width="91"/></Grid.ColumnDefinitions>
                         <local:CommitGraph Row="{Binding}" Height="24" Margin="0,-1" ClipToBounds="True"/>
                         <TextBlock Grid.Column="1" VerticalAlignment="Center" ToolTip="{Binding Description}">
                           <Run Text="{Binding Subject, Mode=OneWay}"/><Run Text="{Binding Refs, Mode=OneWay, StringFormat='  {0}'}" Foreground="{StaticResource Accent}"/>

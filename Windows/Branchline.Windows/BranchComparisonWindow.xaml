@@ -20,8 +20,8 @@
           <ListBox.ItemTemplate>
             <DataTemplate>
               <DockPanel Height="21">
-                <TextBlock DockPanel.Dock="Left" Text="{Binding Status}" Foreground="{Binding Color}" FontWeight="SemiBold"
-                           Width="18" VerticalAlignment="Center"/>
+                <TextBlock DockPanel.Dock="Left" Text="{Binding Type}" Foreground="{Binding Color}" FontWeight="SemiBold" FontSize="10"
+                           Width="30" VerticalAlignment="Center" ToolTip="{Binding Hint}"/>
                 <TextBlock Text="{Binding Display}" ToolTip="{Binding Hint}" VerticalAlignment="Center"/>
               </DockPanel>
             </DataTemplate>

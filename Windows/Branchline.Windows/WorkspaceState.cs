@@ -14,7 +14,6 @@ internal sealed class WorkspaceState(GitRepository repository)
     internal bool IndexMode { get; set; }
     internal bool Amend { get; set; }
     internal HashSet<string> Included { get; } = new(StringComparer.Ordinal);
-    internal HashSet<string> SeenChanges { get; } = new(StringComparer.Ordinal);
     internal string? SelectedPath { get; set; }
     internal PreviewSnapshot? Preview { get; set; }
     internal string? Revision { get; set; }
@@ -138,13 +137,42 @@ internal sealed record FileBuffer(string Path, string BaseText, Encoding Encodin
         if (stream.Length > Limit) throw new IOException("The editor supports text files up to 512 KiB.");
         var bytes = new byte[stream.Length];
         await stream.ReadExactlyAsync(bytes);
-        Encoding encoding = new UTF8Encoding(false, true);
-        if (bytes.AsSpan().StartsWith(new byte[] { 0xef, 0xbb, 0xbf })) encoding = new UTF8Encoding(true, true);
-        else if (bytes.AsSpan().StartsWith(new byte[] { 0xff, 0xfe })) encoding = new UnicodeEncoding(false, true, true);
-        else if (bytes.AsSpan().StartsWith(new byte[] { 0xfe, 0xff })) encoding = new UnicodeEncoding(true, true, true);
+        Encoding encoding = DetectEncoding(bytes);
         var text = encoding.GetString(bytes, encoding.GetPreamble().Length, bytes.Length - encoding.GetPreamble().Length);
         if (text.Contains('\0')) throw new IOException("This file is binary.");
         return new(path, text, encoding);
+    }
+
+    internal static async Task<string> PreviewLargeFileAsync(string path)
+    {
+        await using var stream = File.OpenRead(path);
+        var buffer = new byte[Math.Min(stream.Length, Limit)];
+        await stream.ReadExactlyAsync(buffer);
+        var encoding = DetectEncoding(buffer);
+        var decoder = encoding.GetDecoder();
+        var characters = new char[encoding.GetMaxCharCount(buffer.Length)];
+        int start = encoding.GetPreamble().Length;
+        int read = decoder.GetChars(buffer, start, buffer.Length - start, characters, 0, flush: false);
+        if (Array.IndexOf(characters, '\0', 0, read) >= 0) throw new IOException("Text preview unavailable for this file.");
+        var source = characters.AsSpan(0, read);
+        var visible = new StringBuilder(read);
+        bool first = true;
+        foreach (var range in source.Split('\n'))
+        {
+            if (!first) visible.Append('\n');
+            first = false;
+            var line = source[range];
+            visible.Append(line[..Math.Min(line.Length, 8_192)]);
+        }
+        return visible.ToString();
+    }
+
+    private static Encoding DetectEncoding(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith(new byte[] { 0xef, 0xbb, 0xbf })) return new UTF8Encoding(true, true);
+        if (bytes.StartsWith(new byte[] { 0xff, 0xfe })) return new UnicodeEncoding(false, true, true);
+        if (bytes.StartsWith(new byte[] { 0xfe, 0xff })) return new UnicodeEncoding(true, true, true);
+        return new UTF8Encoding(false, true);
     }
 
     internal async Task<FileBuffer> SaveAsync(string text)

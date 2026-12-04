@@ -3,6 +3,25 @@ import XCTest
 @testable import Branchline
 
 final class AppUpdaterTests: XCTestCase {
+    func testStageVerifiesPackagedDiskImage() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let diskImage = env["BRANCHLINE_TEST_DMG"], let version = env["BRANCHLINE_TEST_VERSION"] else {
+            throw XCTSkip("Set BRANCHLINE_TEST_DMG and BRANCHLINE_TEST_VERSION to test a built package.")
+        }
+        let path = URL(fileURLWithPath: diskImage)
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent("Branchline staged image \(UUID().uuidString)")
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: root) }
+        let sample = root.appendingPathComponent("sample.dmg")
+        let app = root.appendingPathComponent("Branchline.app")
+        try files.copyItem(at: path, to: sample)
+        XCTAssertThrowsError(try MacUpdateInstallation.stage(sample, version: "0.0.0", installed: app, id: "com.branchline.git"))
+        try files.copyItem(at: path, to: sample)
+        let stage = try MacUpdateInstallation.stage(sample, version: version, installed: app, id: "com.branchline.git")
+        XCTAssertTrue(files.isExecutableFile(atPath: stage.appendingPathComponent("payload.app/Contents/MacOS/Branchline").path))
+    }
+
     @MainActor func testReplacementWaitsForExitAndStartsNewBundle() throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appendingPathComponent("Branchline updater \(UUID().uuidString)")
