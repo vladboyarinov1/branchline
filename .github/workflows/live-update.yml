@@ -1,0 +1,90 @@
+name: Verify published update
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    if: github.repository == 'vladboyarinov1/branchline' && (github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && !github.event.release.draft))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      expected: ${{ steps.version.outputs.expected }}
+      previous: ${{ steps.version.outputs.previous }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        shell: bash
+        run: |
+          expected=$(cat VERSION)
+          if [[ ! $expected =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'VERSION must contain major.minor.patch.' >&2
+            exit 1
+          fi
+          if [[ -n $RELEASE_TAG && $RELEASE_TAG != "v$expected" ]]; then
+            echo 'The published tag does not match VERSION.' >&2
+            exit 1
+          fi
+          patch=${expected##*.}
+          previous=0.0.0
+          if (( patch > 0 )); then previous="${expected%.*}.$((patch - 1))"; fi
+          printf 'expected=%s\nprevious=%s\n' "$expected" "$previous" >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Windows ${{ matrix.arch }} live update
+    needs: versions
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install the official ZIP from a simulated older build
+        env:
+          ARCHITECTURE: ${{ matrix.arch }}
+          EXPECTED_VERSION: ${{ needs.versions.outputs.expected }}
+          PREVIOUS_VERSION: ${{ needs.versions.outputs.previous }}
+        shell: powershell
+        run: |
+          & ./Windows/Scripts/Test-PublishedUpdate.ps1 -Architecture $env:ARCHITECTURE -ExpectedVersion $env:EXPECTED_VERSION -PreviousVersion $env:PREVIOUS_VERSION
+
+  macos:
+    name: macOS live update
+    needs: versions
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install the official DMG and acknowledge relaunch
+        env:
+          BRANCHLINE_LIVE_UPDATE_VERSION: ${{ needs.versions.outputs.expected }}
+          BRANCHLINE_LIVE_UPDATE_PREVIOUS_VERSION: ${{ needs.versions.outputs.previous }}
+          BRANCHLINE_LIVE_UPDATE_RELAUNCH: '1'
+        shell: bash
+        run: |
+          isolated_home=$(mktemp -d "$RUNNER_TEMP/branchline-live-home.XXXXXX")
+          trap 'rm -rf -- "$isolated_home"' EXIT
+          mkdir -p "$isolated_home/Library/Preferences"
+          CFFIXED_USER_HOME="$isolated_home" swift test --build-system native --filter PublishedUpdateTests.testPublishedReleaseDownloadsInstallsAndRelaunches

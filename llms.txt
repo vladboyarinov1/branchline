@@ -1,18 +1,21 @@
 # Branchline
 
-> A free, open-source native Git client for macOS 14 or later. Branchline shows changed files, side-by-side diffs, commit history, and outgoing commits before push. It runs on Apple Silicon and Intel and uses the Git configuration already on the Mac.
+> A free, open-source native Git client for macOS 14 or later and Windows. Branchline shows changed files, side-by-side diffs, commit history, and outgoing commits before push. It uses your existing Git configuration. The macOS DMG is universal. Windows ZIPs are available for x64 and ARM64 and require Git for Windows and the .NET 10 Desktop Runtime.
 
 ## Install
 
-- [Installation guide](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/docs/installation.md): Homebrew commands, DMG installation, system requirements, and signing status.
+- [Installation guide](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/docs/installation.md): System requirements, macOS and Windows setup, and in-app updates.
 - [Latest GitHub release](https://github.com/vladboyarinov1/branchline/releases/latest): Release notes and download assets. The DMG is ad-hoc signed and has no Apple notarization.
 - [Download the latest DMG](https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline.dmg): Universal macOS installer from GitHub Releases.
+- [Download for Windows x64](https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline-Windows-x64.zip): Portable ZIP for Intel and AMD PCs.
+- [Download for Windows ARM64](https://github.com/vladboyarinov1/branchline/releases/latest/download/Branchline-Windows-arm64.zip): Portable ZIP for Windows on Arm.
 - [Latest release metadata](https://api.github.com/repos/vladboyarinov1/branchline/releases/latest): Version, asset URLs, and digests in JSON.
 
 ## Learn more
 
 - [Project website](https://vladboyarinov1.github.io/branchline/): A product overview with the app screenshot and demo.
-- [Source repository](https://github.com/vladboyarinov1/branchline): Swift, SwiftUI, and AppKit source, with an MIT license.
-- [User guide](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/docs/usage.md): Git workflows, keyboard shortcuts, the editor, and the terminal.
-- [Review coding agent changes](https://vladboyarinov1.github.io/branchline/review-codex-changes/): A macOS workflow for reviewing local changes from Claude Code, Codex, Cursor, or another coding agent. Covers worktrees, staged and untracked files, and Push preview.
+- [Source repository](https://github.com/vladboyarinov1/branchline): Swift and AppKit on macOS, C# and WPF on Windows, with an MIT license.
+- [macOS user guide](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/docs/usage.md): Git workflows, keyboard shortcuts, the editor, and the terminal.
+- [Windows user guide](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/Windows/README.md): Requirements, Git workflows, and Windows keyboard shortcuts.
+- [Review coding agent changes](https://vladboyarinov1.github.io/branchline/review-codex-changes/): Review worktrees, staged and untracked files, and Push previews after a coding agent changes a repository.
 - [MacPip listing](https://macpip.com/apps/branchline.md): Public catalog entry with screenshots on the app page.

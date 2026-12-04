@@ -4,11 +4,11 @@
 
 ## Platform
 
-macOS desktop.
+macOS and Windows desktop.
 
 ## Stack
 
-Native SwiftUI and AppKit with Swift Package Manager and short-lived Git processes. The implementation choices were delegated.
+SwiftUI and AppKit on macOS, WPF on .NET on Windows. Both versions use short-lived system Git processes.
 
 ## Product Purpose
 

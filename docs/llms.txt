@@ -1,10 +1,10 @@
 # Branchline
 
-> A free, lightweight Git client for macOS 14 or later on Apple Silicon and Intel.
+> A free, lightweight Git client for macOS 14 or later on Apple Silicon and Intel, and for Windows on x64 and ARM64.
 
 ## Project
 
-- [Project website](https://vladboyarinov1.github.io/branchline/): Git workflow, requirements, and download.
+- [Project website](https://vladboyarinov1.github.io/branchline/): Git workflow, requirements, and downloads for Mac and Windows.
 - [Project index](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/llms.txt): Source code, releases, and documentation.
-- [Installation guide](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/docs/installation.md): Homebrew, DMG, and first launch.
-- [Review coding agent changes](https://vladboyarinov1.github.io/branchline/review-codex-changes/): A macOS workflow for reviewing local changes from Claude Code, Codex, Cursor, or another coding agent. Covers worktrees, staged and untracked files, and Push preview.
+- [Installation guide](https://raw.githubusercontent.com/vladboyarinov1/branchline/main/docs/installation.md): Mac and Windows setup and in-app updates.
+- [Review coding agent changes](https://vladboyarinov1.github.io/branchline/review-codex-changes/): Review worktrees, staged and untracked files, and Push previews after a coding agent changes a repository.

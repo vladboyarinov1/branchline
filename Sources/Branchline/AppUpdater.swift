@@ -3,13 +3,13 @@ import CryptoKit
 import Foundation
 import Observation
 
-private struct ReleaseUpdate: Sendable {
+struct ReleaseUpdate: Sendable {
     let version: String
     let archive: URL
     let sha256: String
 }
 
-private enum ReleaseFeed {
+enum ReleaseFeed {
     private static let repository = "vladboyarinov1/branchline"
     private static let allowedHosts: Set<String> = [
         "api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"

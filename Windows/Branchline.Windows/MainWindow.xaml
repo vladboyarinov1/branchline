@@ -110,10 +110,10 @@
                     TreeViewItem.Expanded="ExpandProjectDirectory" SelectedItemChanged="ProjectFileSelected" AutomationProperties.Name="Project files">
                   <TreeView.ItemTemplate>
                     <HierarchicalDataTemplate DataType="{x:Type local:ProjectNode}" ItemsSource="{Binding Children}">
-                      <StackPanel Orientation="Horizontal" Height="22">
-                        <TextBlock Text="{Binding Icon}" Foreground="{StaticResource Accent}" FontSize="10" VerticalAlignment="Center" Margin="2,0,6,0"/>
+                      <DockPanel Height="22">
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding Icon}" Foreground="{StaticResource Accent}" FontSize="10" VerticalAlignment="Center" Margin="2,0,6,0"/>
                         <TextBlock Text="{Binding Name}" VerticalAlignment="Center" ToolTip="{Binding Path}"/>
-                      </StackPanel>
+                      </DockPanel>
                     </HierarchicalDataTemplate>
                   </TreeView.ItemTemplate>
                 </TreeView>

@@ -150,7 +150,7 @@ public partial class MainWindow
 
     private async Task DeleteBranchAsync(WorkspaceState target, GitRef reference)
     {
-        if (!ReferenceEquals(target, active) || !ConfirmGit("Delete Branch", $"Delete {reference.Name}? Git checks that its commits have been merged.")) return;
+        if (!ReferenceEquals(target, active) || !ConfirmAction("Delete Branch", $"Delete {reference.Name}? Git checks that its commits have been merged.", "Delete Branch")) return;
         if (!ReferenceEquals(target, active)) return;
         await MutateAsync(async token =>
         {
@@ -167,7 +167,7 @@ public partial class MainWindow
         var message = rebase
             ? $"Rebase {currentBranch} onto {reference.Name}? This changes the hashes of local commits Git reapplies."
             : $"Merge {reference.Name} into {currentBranch}? Git creates a merge commit if the branches diverged.";
-        if (!ConfirmGit(title, message) || !await FinishEditorAsync() || !ReferenceEquals(target, active)) return;
+        if (!ConfirmAction(title, message, rebase ? "Rebase" : "Merge") || !await FinishEditorAsync() || !ReferenceEquals(target, active)) return;
         await MutateAsync(token => rebase
             ? target.Git.RebaseBranchAsync(reference, currentBranch, token)
             : target.Git.MergeBranchAsync(reference, currentBranch, token),
@@ -181,7 +181,7 @@ public partial class MainWindow
         var message = revert
             ? $"Create a new commit on {currentBranch} that reverses “{commit.Subject}”?"
             : $"Apply “{commit.Subject}” to {currentBranch}?";
-        if (!ConfirmGit(title, message) || !await FinishEditorAsync() || !ReferenceEquals(target, active)) return;
+        if (!ConfirmAction(title, message, revert ? "Revert" : "Cherry-Pick") || !await FinishEditorAsync() || !ReferenceEquals(target, active)) return;
         await MutateAsync(token => revert
             ? target.Git.RevertAsync(commit.Hash, currentBranch, token)
             : target.Git.CherryPickAsync(commit.Hash, currentBranch, token),
@@ -191,7 +191,7 @@ public partial class MainWindow
     private async Task RollbackWorkingFileAsync(WorkspaceState target, FileChange file)
     {
         if (!ReferenceEquals(target, active) ||
-            !ConfirmGit("Rollback Unstaged Changes", $"Restore {Path.GetFileName(file.Path)} from the Git index? Staged changes will be kept."))
+            !ConfirmAction("Rollback Unstaged Changes", $"Restore {Path.GetFileName(file.Path)} from the Git index? Staged changes will be kept.", "Roll Back Changes"))
             return;
         if (!await FinishEditorAsync() || !ReferenceEquals(target, active)) return;
         await MutateAsync(token => target.Git.RollbackAsync(file, token), actionStatus: "Rolling back file…");
@@ -283,9 +283,6 @@ public partial class MainWindow
         e.Handled = true;
         menu.IsOpen = true;
     }
-
-    private bool ConfirmGit(string title, string message)
-        => MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private async Task RunGitParitySmokeAsync(WorkspaceState target, string? screenshot)
     {

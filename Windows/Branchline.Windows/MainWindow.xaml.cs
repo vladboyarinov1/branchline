@@ -838,7 +838,9 @@ public partial class MainWindow : Window
         await ReadDiffAsync(file, DiffSource.Commit, commit.Hash);
     }
 
-    private async void ShowBranchMenu(object sender, RoutedEventArgs e)
+    private async void ShowBranchMenu(object sender, RoutedEventArgs e) => await OpenBranchMenuAsync();
+
+    private async Task OpenBranchMenuAsync()
     {
         if (active is not { } target) return;
         try
@@ -942,8 +944,7 @@ public partial class MainWindow : Window
             _ => "Moves the branch tip while keeping local changes where possible. Git stops if those changes would be overwritten."
         };
         var id = commit.Hash[..Math.Min(8, commit.Hash.Length)];
-        if (MessageBox.Show(this, $"Reset to {id} ({mode})?\n\n{consequence}", "Reset Current Branch",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+        if (ConfirmAction("Reset Current Branch", $"Reset to {id} ({mode})?\n\n{consequence}", "Reset Branch"))
             await MutateAsync(t => target.Git.ResetAsync(commit.Hash, mode, t), true);
     }
 
@@ -956,8 +957,7 @@ public partial class MainWindow : Window
     private async void AbortGit(object sender, RoutedEventArgs e)
     {
         if (active is { } target && gitOperation is { } value &&
-            MessageBox.Show(this, $"Abort the in-progress {value}?", "Abort Git Operation",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+            ConfirmAction("Abort Git Operation", $"Abort the in-progress {value}?", "Abort Operation"))
             await MutateAsync(t => target.Git.AbortAsync(value, t), true);
     }
 
@@ -1218,8 +1218,7 @@ public partial class MainWindow : Window
     private async void CloseEditor(object sender, RoutedEventArgs e)
     {
         if (await FinishEditorAsync()) return;
-        if (MessageBox.Show(this, "The file could not be saved. Discard the unsaved editor text?",
-                "Close Editor", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!ConfirmAction("Close Editor", "The file could not be saved. Discard the unsaved editor text?", "Discard Changes")) return;
         editorDirty = false;
         await FinishEditorAsync();
     }
@@ -1579,9 +1578,8 @@ public partial class MainWindow : Window
                 closing = false;
                 return;
             }
-            var choice = MessageBox.Show(this, "A file could not be saved. Close and discard the unsaved editor text?",
-                "Branchline", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (choice != MessageBoxResult.Yes) { closing = false; return; }
+            if (!ConfirmAction("Close Branchline", "A file could not be saved. Close and discard the unsaved editor text?",
+                    "Discard and Close")) { closing = false; return; }
         }
         if (!smokeMode)
         {
@@ -1669,6 +1667,7 @@ public partial class MainWindow : Window
         bool editAndUndo = false;
         bool npmScriptRan = false;
         bool terminalDockRestored = false;
+        bool popupContrastVerified = false;
         object? terminalMemory = null;
         if (!large && active is { } target)
         {
@@ -1743,24 +1742,28 @@ public partial class MainWindow : Window
             terminalMemory = Memory();
             if (screenshot is not null)
                 CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".terminal.png"));
+            await VerifyPopupAppearanceAsync(screenshot);
+            popupContrastVerified = true;
         }
         await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new
         {
             scenario = large ? "large" : "small",
             repositoryOpenMs = openMs, diffMs, historyFirstPageMs, historyAllPagesMs, historyInitialRows,
             historyRows = history.Count, changedFiles = status.Files.Count, diffRows = patchRows,
-            editDeleteUndoAndNpmDiscovery = editAndUndo, npmScriptRan, terminalDockRestored,
+            editDeleteUndoAndNpmDiscovery = editAndUndo, npmScriptRan, terminalDockRestored, popupContrastVerified,
             memory = new { empty = emptyMemory, repository = repositoryMemory, diff = diffMemory, history = historyMemory, terminal = terminalMemory },
             architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString()
         }, new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    private void CaptureSmokeWindow(string fileName)
+    private void CaptureSmokeWindow(string fileName) => CaptureSmokeSurface(this, fileName);
+
+    private static void CaptureSmokeSurface(FrameworkElement element, string fileName)
     {
-        var dpi = VisualTreeHelper.GetDpi(this);
-        var image = new RenderTargetBitmap((int)Math.Ceiling(ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(ActualHeight * dpi.DpiScaleY),
+        var dpi = VisualTreeHelper.GetDpi(element);
+        var image = new RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(element.ActualHeight * dpi.DpiScaleY),
             dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
-        image.Render(this);
+        image.Render(element);
         var png = new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(image));
         using var stream = File.Create(fileName);
