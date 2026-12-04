@@ -84,6 +84,7 @@ public partial class MainWindow : Window
         BeforeLabel.SizeChanged += (_, _) => UpdateDiffWidth();
         DiffSplitter.SizeChanged += (_, _) => UpdateDiffWidth();
         DiffRows.SizeChanged += (_, _) => UpdateDiffWidth();
+        TerminalOutput.SizeChanged += (_, _) => ResizeShell();
         historyDebounce.Tick += async (_, _) => { historyDebounce.Stop(); if (dock == "history") await ReloadHistoryAsync(); };
         saveDebounce.Tick += async (_, _) => { saveDebounce.Stop(); await SaveCurrentAsync(); };
         refreshDebounce.Tick += async (_, _) => { refreshDebounce.Stop(); await RefreshAsync(true); };
@@ -237,16 +238,9 @@ public partial class MainWindow : Window
         if (!ReferenceEquals(target, active)) return;
         try
         {
-            var command = ProjectActions.NpmTerminalCommand(target.Git.Root, script);
-            await OpenDockAsync("terminal");
-            if (!ReferenceEquals(target, active)) return;
-            if (ActiveShell() is { Ended: true }) await CreateShellAsync(target);
-            if (!ReferenceEquals(target, active) || ActiveShell() is not { Ended: false } shell)
-            {
-                SetStatus("Open a new terminal session to run the npm script.");
-                return;
-            }
-            await shell.Session.WriteAsync(command + "\r");
+            var command = ProjectActions.PrepareNpmScript(script);
+            await OpenDockAsync("terminal", initializeShell: false);
+            if (ReferenceEquals(target, active)) await CreateShellAsync(target, command);
         }
         catch (Exception ex) { ShowError(ex); }
     }
@@ -640,7 +634,7 @@ public partial class MainWindow : Window
     private async void ToggleTerminal(object sender, RoutedEventArgs e) => await OpenDockAsync("terminal", true);
     private void HideDock(object sender, RoutedEventArgs e) => HideBottomDock();
 
-    private async Task OpenDockAsync(string panel, bool toggle = false)
+    private async Task OpenDockAsync(string panel, bool toggle = false, bool initializeShell = true)
     {
         if (active is null) return;
         if (toggle && dock == panel) { HideBottomDock(); return; }
@@ -654,7 +648,11 @@ public partial class MainWindow : Window
         SetActive(HistoryButton, panel == "history");
         SetActive(TerminalButton, panel == "terminal");
         if (panel == "history" && BranchList.ItemsSource is null) await ReloadHistoryAsync();
-        if (panel == "terminal") await ShowCurrentShellAsync();
+        if (panel == "terminal")
+        {
+            if (initializeShell) await ShowCurrentShellAsync();
+            else if (active is { } target) BindShell(target);
+        }
     }
 
     private void HideBottomDock()
@@ -1184,17 +1182,33 @@ public partial class MainWindow : Window
         await terminal.Session.DisposeAsync();
     }
 
-    private async Task CreateShellAsync(WorkspaceState target)
+    private async Task CreateShellAsync(WorkspaceState target, NpmScriptLaunch? script = null)
     {
-        if (target.StartingShell || target.Shells.Count >= 12) return;
+        if (target.StartingShell) return;
+        var title = script is null ? "Local " + (target.Shells.Count + 1) : "npm run " + script.Name;
+        var previousRun = script is null ? null : target.Shells.LastOrDefault(t => t.IsTask && t.Ended && t.Title == title);
+        if (target.Shells.Count >= 12 && previousRun is null)
+        {
+            SetStatus("Close a terminal tab before opening another.");
+            return;
+        }
         target.StartingShell = true;
         try
         {
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
             var (width, height) = ShellDimensions();
-            var process = await Task.Run(() => TerminalSession.Start(target.Git.Root, width, height));
+            var process = await Task.Run(() => script is null
+                ? TerminalSession.Start(target.Git.Root, width, height)
+                : TerminalSession.StartCommand(target.Git.Root, script.Executable, script.Arguments, width, height));
             if (closing || !workspaces.Contains(target)) { await process.DisposeAsync(); return; }
-            var terminal = new ShellTab(process, "Local " + (target.Shells.Count + 1));
+            var terminal = new ShellTab(process, title, script is not null);
             terminal.Transcript.ViewportRows = height;
+            if (previousRun is not null)
+            {
+                switching = true;
+                target.Shells.Remove(previousRun);
+                switching = false;
+            }
             target.Shells.Add(terminal);
             target.ActiveShell = target.Shells.Count - 1;
             if (ReferenceEquals(target, active) && dock == "terminal")
@@ -1219,14 +1233,20 @@ public partial class MainWindow : Window
                 if (ReferenceEquals(active, target) && dock == "terminal" && ActiveShell() == shell)
                     ScheduleShellPaint();
             }
-            if (!closing) shell.Transcript.Append("\r\nSession ended.\r\n");
+            if (!closing)
+                shell.Transcript.Append(shell.IsTask && shell.Session.ExitCode is { } exitCode
+                    ? $"\r\nnpm exited with code {exitCode}.\r\n" : "\r\nSession ended.\r\n");
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
         {
             if (!closing) shell.Transcript.Append("\r\nSession ended.\r\n");
         }
         shell.Ended = true;
-        if (!closing && ActiveShell() == shell && dock == "terminal") PaintShell();
+        if (!closing && ActiveShell() == shell && dock == "terminal")
+        {
+            TerminalInput.IsEnabled = false;
+            PaintShell();
+        }
     }
 
     private bool shellPaintScheduled;
@@ -1252,6 +1272,7 @@ public partial class MainWindow : Window
         TerminalPicker.SelectedIndex = target.ActiveShell;
         switching = false;
         TerminalInput.Clear();
+        TerminalInput.IsEnabled = ActiveShell() is { Ended: false };
         PaintShell();
         ResizeShell();
     }
@@ -1267,6 +1288,7 @@ public partial class MainWindow : Window
         if (switching || active is not { } target || TerminalPicker.SelectedIndex < 0) return;
         target.ActiveShell = TerminalPicker.SelectedIndex;
         TerminalInput.Clear();
+        TerminalInput.IsEnabled = ActiveShell() is { Ended: false };
         PaintShell();
         ResizeShell();
     }
@@ -1276,7 +1298,8 @@ public partial class MainWindow : Window
 
     private void ResizeShell()
     {
-        if (dock != "terminal" || ActiveShell() is not { } shell) return;
+        if (dock != "terminal" || ActiveShell() is not { Ended: false } shell ||
+            TerminalOutput.ActualWidth <= 0 || TerminalOutput.ActualHeight <= 0) return;
         var (width, height) = ShellDimensions();
         try
         {
@@ -1571,7 +1594,7 @@ public partial class MainWindow : Window
             if (!scripts.Contains("format")) throw new InvalidOperationException("The npm script was not discovered.");
             editAndUndo = true;
             await RunScriptAsync(target, "format");
-            if (ActiveShell() is not { Ended: false } shell)
+            if (ActiveShell() is not { IsTask: true } shell)
                 throw new InvalidOperationException("The npm script did not open a shell. " + StatusLine.Text);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             while (!npmScriptRan)

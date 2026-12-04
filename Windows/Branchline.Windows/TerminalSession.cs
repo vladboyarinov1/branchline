@@ -23,6 +23,7 @@ public sealed class TerminalSession : IAsyncDisposable
     private readonly Task inputPump;
     private readonly Task outputPump;
     private Task? shutdown;
+    private long exitCode = -1;
 
     private TerminalSession(
         SafePseudoConsole console, FileStream input, SafeFileHandle output, SafeWaitHandle process)
@@ -40,11 +41,26 @@ public sealed class TerminalSession : IAsyncDisposable
         lock (lifecycle)
         {
             exitRegistration = ThreadPool.RegisterWaitForSingleObject(
-                processExited, (_, _) => { _ = DisposeAsync(); }, null, Timeout.Infinite, executeOnlyOnce: true);
+                processExited, (_, _) => HandleProcessExit(), null, Timeout.Infinite, executeOnlyOnce: true);
+        }
+    }
+
+    internal int? ExitCode
+    {
+        get
+        {
+            long code = Volatile.Read(ref exitCode);
+            return code < 0 ? null : unchecked((int)code);
         }
     }
 
     public static TerminalSession Start(string directory, int columns = 100, int rows = 24)
+        => Start(directory, columns, rows, null);
+
+    internal static TerminalSession StartCommand(string directory, string executable, string arguments, int columns, int rows)
+        => Start(directory, columns, rows, (executable, arguments));
+
+    private static TerminalSession Start(string directory, int columns, int rows, (string Path, string Arguments)? program)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
             throw new PlatformNotSupportedException("The terminal requires Windows 10 version 1809 or later.");
@@ -67,7 +83,7 @@ public sealed class TerminalSession : IAsyncDisposable
             var result = Native.CreatePseudoConsole(size, inputRead, outputWrite, 0, out var handle);
             Marshal.ThrowExceptionForHR(result);
             console = new SafePseudoConsole(handle);
-            process = StartShell(console, directory);
+            process = StartAttachedProcess(console, directory, program ?? FindShell());
 
             input = new FileStream(inputWrite, FileAccess.Write);
             var session = new TerminalSession(console, input, outputRead, process);
@@ -154,6 +170,7 @@ public sealed class TerminalSession : IAsyncDisposable
         catch (IOException) { }
         finally
         {
+            RecordExitCode();
             outputQueue.Writer.TryComplete(error);
         }
     }
@@ -184,6 +201,23 @@ public sealed class TerminalSession : IAsyncDisposable
         }
     }
 
+    private void HandleProcessExit()
+    {
+        lock (lifecycle)
+        {
+            if (shutdown is not null) return;
+            RecordExitCode();
+            shutdown = Task.Run(CloseSessionAsync);
+        }
+    }
+
+    private void RecordExitCode()
+    {
+        if (Volatile.Read(ref exitCode) < 0 && processExited.WaitOne(0) &&
+            Native.GetExitCodeProcess(processExited.SafeWaitHandle, out uint code))
+            Volatile.Write(ref exitCode, code);
+    }
+
     private async Task CloseSessionAsync()
     {
         stopOutputBackpressure.Cancel();
@@ -204,7 +238,8 @@ public sealed class TerminalSession : IAsyncDisposable
         }
     }
 
-    private static SafeWaitHandle StartShell(SafePseudoConsole console, string directory)
+    private static SafeWaitHandle StartAttachedProcess(
+        SafePseudoConsole console, string directory, (string Path, string Arguments) program)
     {
         nuint bytes = 0;
         _ = Native.InitializeProcThreadAttributeList(0, 1, 0, ref bytes);
@@ -233,9 +268,8 @@ public sealed class TerminalSession : IAsyncDisposable
                     },
                     Attributes = attributes
                 };
-                var (shell, arguments) = FindShell();
-                var commandLine = new StringBuilder($"\"{shell}\" {arguments}");
-                if (!Native.CreateProcess(shell, commandLine, 0, 0, false, Native.ExtendedStartupInfo,
+                var commandLine = new StringBuilder($"\"{program.Path}\" {program.Arguments}");
+                if (!Native.CreateProcess(program.Path, commandLine, 0, 0, false, Native.ExtendedStartupInfo,
                         0, directory, ref startup, out var process))
                     throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not start the terminal shell.");
 
@@ -373,6 +407,10 @@ public sealed class TerminalSession : IAsyncDisposable
             string application, StringBuilder command, nint processAttributes, nint threadAttributes,
             [MarshalAs(UnmanagedType.Bool)] bool inheritHandles, uint flags, nint environment,
             string directory, ref StartupInfoEx startup, out ProcessInformation process);
+
+        [DllImport("kernel32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool GetExitCodeProcess(SafeWaitHandle process, out uint exitCode);
 
         [DllImport("kernel32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]

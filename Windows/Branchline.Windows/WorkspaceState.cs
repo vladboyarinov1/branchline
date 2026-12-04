@@ -27,11 +27,12 @@ internal sealed class WorkspaceState(GitRepository repository)
 internal sealed record PreviewSnapshot(FileChange File, DiffSource Source, string Patch, bool Unified,
     IReadOnlyList<PatchRow> Rows);
 
-internal sealed class ShellTab(TerminalSession session, string title)
+internal sealed class ShellTab(TerminalSession session, string title, bool isTask = false)
 {
     internal TerminalSession Session { get; } = session;
     internal TerminalTranscript Transcript { get; } = new();
     public string Title { get; } = title;
+    internal bool IsTask { get; } = isTask;
     internal bool Ended { get; set; }
     internal List<string> History { get; } = [];
     internal int HistoryPosition { get; set; }

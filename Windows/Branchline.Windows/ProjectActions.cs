@@ -1,11 +1,12 @@
 using System.Globalization;
 using System.IO;
-using System.Text;
 using System.Text.Json;
+using System.Text;
 
 namespace Branchline.Windows;
 
 internal sealed record DeletedProjectFile(string Root, string RelativePath, string StoredPath);
+internal sealed record NpmScriptLaunch(string Name, string Executable, string Arguments);
 
 internal static class ProjectActions
 {
@@ -34,34 +35,13 @@ internal static class ProjectActions
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return []; }
     }
 
-    internal static string NpmTerminalCommand(string root, string script)
+    internal static NpmScriptLaunch PrepareNpmScript(string script)
     {
         if (!ValidScriptName(script)) throw new IOException("Choose a valid npm script.");
-        var powerShell = FindPowerShell();
         var (node, cli) = FindNpm();
         var arguments = string.Join(' ', new[] { cli, "run", "--", script }.Select(QuoteWindowsArgument));
-        // Encode the program as one PowerShell argument. Paths and script names never become shell expressions.
-        var program = $$"""
-            function Decode-BranchlineArgument([string] $value) {
-                [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($value))
-            }
-            $start = New-Object System.Diagnostics.ProcessStartInfo
-            $start.FileName = Decode-BranchlineArgument '{{EncodeValue(node)}}'
-            $start.WorkingDirectory = Decode-BranchlineArgument '{{EncodeValue(Path.GetFullPath(root))}}'
-            $start.Arguments = Decode-BranchlineArgument '{{EncodeValue(arguments)}}'
-            $start.UseShellExecute = $false
-            $process = [System.Diagnostics.Process]::Start($start)
-            try {
-                $process.WaitForExit()
-                Write-Host "`nnpm exited with code $($process.ExitCode)."
-                exit $process.ExitCode
-            } finally {
-                $process.Dispose()
-            }
-            """;
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(program));
-        if (encoded.Length > 8_000) throw new IOException("The npm script name is too long to send to the terminal.");
-        return $"& '{powerShell}' -NoLogo -NoProfile -EncodedCommand {encoded}";
+        if (node.Length + arguments.Length >= 32_000) throw new IOException("The npm script name is too long.");
+        return new(script, node, arguments);
     }
 
     internal static Task<DeletedProjectFile> MoveToTrashAsync(string root, string path, CancellationToken token = default) =>
@@ -257,18 +237,6 @@ internal static class ProjectActions
         if (node is null || cli is null)
             throw new IOException("Couldn't find Node.js and npm. Install Node.js with npm and restart Branchline.");
         return (node, cli);
-    }
-
-    private static string EncodeValue(string value) => Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
-
-    private static string FindPowerShell()
-    {
-        var system = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
-        var modern = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PowerShell", "7", "pwsh.exe");
-        var path = new[] { system, modern }.FirstOrDefault(path => Path.IsPathFullyQualified(path) && File.Exists(path));
-        if (path is null) throw new IOException("Running npm scripts requires PowerShell in Branchline's terminal.");
-        return path.Replace("'", "''", StringComparison.Ordinal)
-            .Replace("‘", "‘‘", StringComparison.Ordinal).Replace("’", "’’", StringComparison.Ordinal);
     }
 
     private static string QuoteWindowsArgument(string value)
