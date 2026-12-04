@@ -12,10 +12,10 @@ final class PublishedUpdateTests: XCTestCase {
         let previous = settings["BRANCHLINE_LIVE_UPDATE_PREVIOUS_VERSION"] ?? "1.0.21"
         let replace = settings["BRANCHLINE_LIVE_UPDATE_RELAUNCH"] == "1"
         if replace {
-            // Our checkout and the user's installed app are outside this disposable home.
-            guard let home = settings["CFFIXED_USER_HOME"],
+            // cfprefsd can still share preferences within a macOS login session.
+            guard settings["GITHUB_ACTIONS"] == "true", let home = settings["CFFIXED_USER_HOME"],
                   URL(fileURLWithPath: home).resolvingSymlinksInPath().lastPathComponent.hasPrefix("branchline-live-home.") else {
-                XCTFail("Relaunch requires a disposable CFFIXED_USER_HOME.")
+                XCTFail("Relaunch requires a disposable GitHub runner and test home.")
                 return
             }
         }
