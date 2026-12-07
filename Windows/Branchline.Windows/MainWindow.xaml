@@ -228,17 +228,17 @@
                           SplitWidth="{Binding DiffColumnWidth, RelativeSource={RelativeSource AncestorType=Window}}"
                           Unified="{Binding IsUnified, RelativeSource={RelativeSource AncestorType=Window}}"
                           FileName="{Binding DiffFileName, RelativeSource={RelativeSource AncestorType=Window}}"
-                          BeforeOffset="{Binding DiffBeforeOffset, RelativeSource={RelativeSource AncestorType=Window}}"
-                          AfterOffset="{Binding DiffAfterOffset, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                          BeforeOffset="{Binding DiffHorizontalOffset, RelativeSource={RelativeSource AncestorType=Window}}"
+                          AfterOffset="{Binding DiffHorizontalOffset, RelativeSource={RelativeSource AncestorType=Window}}"/>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
                 <Grid Grid.Row="3" x:Name="DiffHorizontalScroll" Visibility="Collapsed">
                   <Grid.ColumnDefinitions><ColumnDefinition x:Name="HorizontalBeforeWidth"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <ScrollBar x:Name="BeforeScroll" Orientation="Horizontal" Height="12" SmallChange="32"
-                      LargeChange="160" ValueChanged="ScrollBeforeDiff" AutomationProperties.Name="Scroll old revision horizontally"/>
+                      LargeChange="160" ValueChanged="ScrollDiffHorizontally" AutomationProperties.Name="Scroll both revisions horizontally from the left pane"/>
                   <ScrollBar Grid.Column="1" x:Name="AfterScroll" Orientation="Horizontal" Height="12" SmallChange="32"
-                      LargeChange="160" ValueChanged="ScrollAfterDiff" AutomationProperties.Name="Scroll new revision horizontally"/>
+                      LargeChange="160" ValueChanged="ScrollDiffHorizontally" AutomationProperties.Name="Scroll file comparison horizontally"/>
                 </Grid>
                 <TextBlock Grid.Row="2" x:Name="DiffMessage" Style="{StaticResource MutedText}" Text="Select a file to see its diff"
                            HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>

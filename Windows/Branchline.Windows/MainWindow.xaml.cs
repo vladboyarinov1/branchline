@@ -25,13 +25,10 @@ public partial class MainWindow : Window
         nameof(IsUnified), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
     public static readonly DependencyProperty DiffFileNameProperty = DependencyProperty.Register(
         nameof(DiffFileName), typeof(string), typeof(MainWindow), new PropertyMetadata(""));
-    public static readonly DependencyProperty DiffBeforeOffsetProperty = DependencyProperty.Register(
-        nameof(DiffBeforeOffset), typeof(double), typeof(MainWindow), new PropertyMetadata(0d));
-    public static readonly DependencyProperty DiffAfterOffsetProperty = DependencyProperty.Register(
-        nameof(DiffAfterOffset), typeof(double), typeof(MainWindow), new PropertyMetadata(0d));
+    public static readonly DependencyProperty DiffHorizontalOffsetProperty = DependencyProperty.Register(
+        nameof(DiffHorizontalOffset), typeof(double), typeof(MainWindow), new PropertyMetadata(0d));
     public string DiffFileName { get => (string)GetValue(DiffFileNameProperty); set => SetValue(DiffFileNameProperty, value); }
-    public double DiffBeforeOffset { get => (double)GetValue(DiffBeforeOffsetProperty); set => SetValue(DiffBeforeOffsetProperty, value); }
-    public double DiffAfterOffset { get => (double)GetValue(DiffAfterOffsetProperty); set => SetValue(DiffAfterOffsetProperty, value); }
+    public double DiffHorizontalOffset { get => (double)GetValue(DiffHorizontalOffsetProperty); set => SetValue(DiffHorizontalOffsetProperty, value); }
 
     public double DiffColumnWidth { get => (double)GetValue(DiffColumnWidthProperty); set => SetValue(DiffColumnWidthProperty, value); }
     public bool IsUnified { get => (bool)GetValue(IsUnifiedProperty); set => SetValue(IsUnifiedProperty, value); }
@@ -629,8 +626,10 @@ public partial class MainWindow : Window
         DiffColumnWidth = IsUnified ? 0 : DiffLeft.ActualWidth;
         HorizontalBeforeWidth.Width = new GridLength(DiffColumnWidth);
         double afterWidth = Math.Max(0, DiffRows.ActualWidth - DiffColumnWidth - 16);
-        BeforeScroll.Maximum = IsUnified ? 0 : Math.Max(0, beforeCodeWidth - DiffColumnWidth);
-        AfterScroll.Maximum = Math.Max(0, afterCodeWidth - afterWidth);
+        double afterOverflow = Math.Max(0, afterCodeWidth - afterWidth);
+        double splitOverflow = Math.Max(afterOverflow, beforeCodeWidth - DiffColumnWidth);
+        BeforeScroll.Maximum = IsUnified ? 0 : splitOverflow;
+        AfterScroll.Maximum = IsUnified ? afterOverflow : splitOverflow;
         BeforeScroll.ViewportSize = DiffColumnWidth;
         AfterScroll.ViewportSize = afterWidth;
         BeforeScroll.Visibility = BeforeScroll.Maximum > 0 ? Visibility.Visible : Visibility.Hidden;
@@ -639,8 +638,16 @@ public partial class MainWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void ScrollBeforeDiff(object sender, RoutedPropertyChangedEventArgs<double> e) => DiffBeforeOffset = e.NewValue;
-    private void ScrollAfterDiff(object sender, RoutedPropertyChangedEventArgs<double> e) => DiffAfterOffset = e.NewValue;
+    private void ScrollDiffHorizontally(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (IsUnified && sender == BeforeScroll) return;
+        DiffHorizontalOffset = e.NewValue;
+        if (!IsUnified)
+        {
+            var other = sender == BeforeScroll ? AfterScroll : BeforeScroll;
+            if (other.Value != e.NewValue) other.Value = e.NewValue;
+        }
+    }
     private void ToggleDiffLayout(object sender, RoutedEventArgs e) { IsUnified = !IsUnified; ApplyDiffLayout(); }
     private void ResetDiffSplit(object sender, MouseButtonEventArgs e) => ApplyDiffLayout();
     private void PreviousHunk(object sender, RoutedEventArgs e) => JumpToHunk(false);
@@ -1776,6 +1783,7 @@ public partial class MainWindow : Window
         long diffMs = clock.ElapsedMilliseconds;
         int patchRows = DiffRows.Items.Count;
         if (patchRows < (large ? 5_000 : 1)) throw new InvalidOperationException("The selected file did not display the expected diff.");
+        if (!large) VerifyDiffScroll();
         var diffMemory = Memory();
         clock.Restart();
         await OpenDockAsync("history");

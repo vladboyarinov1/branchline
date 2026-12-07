@@ -10,6 +10,29 @@ namespace Branchline.Windows;
 
 public partial class MainWindow
 {
+    private void VerifyDiffScroll()
+    {
+        if (IsUnified || DiffRows.ItemsSource is not IReadOnlyList<PatchRow> originalRows)
+            throw new InvalidOperationException("The scroll check needs a side-by-side file diff.");
+
+        try
+        {
+            string patch = "@@ -1 +1 @@\n-short\n+" + new string('x', 500);
+            SetPatchRows(PatchDisplay.Parse(patch, unified: false), resetScroll: true);
+            if (BeforeScroll.Maximum < 1000 || BeforeScroll.Maximum != AfterScroll.Maximum)
+                throw new InvalidOperationException("The two scrollbars must share a range when only one revision has long lines.");
+
+            BeforeScroll.Value = 160;
+            if (AfterScroll.Value != 160 || DiffHorizontalOffset != 160)
+                throw new InvalidOperationException("Scrolling the left revision did not move the right revision.");
+
+            AfterScroll.Value = AfterScroll.Maximum;
+            if (BeforeScroll.Value != AfterScroll.Maximum || DiffHorizontalOffset != AfterScroll.Maximum)
+                throw new InvalidOperationException("Scrolling the right revision did not move the left revision to the same edge.");
+        }
+        finally { SetPatchRows(originalRows, resetScroll: true); }
+    }
+
     private void VerifyHistoryLayout()
     {
         static bool Aligned(double left, double right) => Math.Abs(left - right) <= 1;

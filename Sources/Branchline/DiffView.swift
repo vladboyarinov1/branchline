@@ -1633,6 +1633,7 @@ private final class DiffSurfaceView: NSView, NSTableViewDataSource, NSTableViewD
         }
         leftScroll.hasVerticalScroller = mode == .unified
         rightScroll.isHidden = mode == .unified
+        leftScroll.horizontalScrollElasticity = mode == .split ? .none : .automatic
         needsLayout = true
         if changedDocument || changedFile {
             performedJump = nil
@@ -1668,6 +1669,10 @@ private final class DiffSurfaceView: NSView, NSTableViewDataSource, NSTableViewD
     override func layout() {
         super.layout()
         let split = mode == .split
+        let origin = leftScroll.contentView.bounds.origin
+        let wasSyncing = syncing
+        syncing = true
+        defer { syncing = wasSyncing }
         let geometry = DiffSplitGeometry(width: bounds.width)
         let width = split ? min(splitLeftWidth ?? geometry.leftWidth(for: 0.5), geometry.available) : bounds.width
         leftScroll.frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
@@ -1679,11 +1684,19 @@ private final class DiffSurfaceView: NSView, NSTableViewDataSource, NSTableViewD
         let gutters = CGFloat(document.numberDigits) * DiffCellView.glyphWidth + 13
         let gutterColumns: CGFloat = split || document.isSource ? 1 : 2
         let contentWidth = CGFloat(document.longestLine) * DiffCellView.glyphWidth + gutters * gutterColumns + 40
+        let narrowWidth = min(leftScroll.contentSize.width, rightScroll.contentSize.width)
+        // Give both panes the same range, including when the divider is off-center.
+        let sharedOverflow = max(0, ceil(contentWidth - narrowWidth))
         for (table, scroll) in [(left, leftScroll), (right, rightScroll)] {
-            let tableWidth = ceil(max(scroll.contentSize.width, contentWidth))
+            let viewportWidth = scroll.contentSize.width
+            let tableWidth = split ? viewportWidth + sharedOverflow : ceil(max(viewportWidth, contentWidth))
             guard table.tableColumns[0].width != tableWidth else { continue }
             table.tableColumns[0].width = tableWidth
             table.setFrameSize(NSSize(width: tableWidth, height: table.frame.height))
+        }
+        if split {
+            scrollView(leftScroll, to: origin)
+            scrollView(rightScroll, to: leftScroll.contentView.bounds.origin)
         }
     }
 
@@ -1746,6 +1759,7 @@ private final class DiffSurfaceView: NSView, NSTableViewDataSource, NSTableViewD
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
         scroll.verticalScrollElasticity = .none
+        scroll.horizontalScrollElasticity = .none
         scroll.contentView.postsBoundsChangedNotifications = true
         addSubview(scroll)
         NotificationCenter.default.addObserver(self, selector: #selector(clipDidScroll(_:)),
@@ -1759,9 +1773,7 @@ private final class DiffSurfaceView: NSView, NSTableViewDataSource, NSTableViewD
         let y = clip.bounds.minY
         if mode == .split {
             let other = clip === leftScroll.contentView ? rightScroll : leftScroll
-            if abs(other.contentView.bounds.minY - y) > 0.5 {
-                scrollView(other, to: NSPoint(x: other.contentView.bounds.minX, y: y))
-            }
+            scrollView(other, to: clip.bounds.origin)
         }
         guard abs(lastVerticalOffset - y) > 0.5 else { return }
         reportVisibleHunk(at: y, document: document)
@@ -1782,6 +1794,7 @@ private final class DiffSurfaceView: NSView, NSTableViewDataSource, NSTableViewD
     private func scrollView(_ scroll: NSScrollView, to point: NSPoint) {
         let clip = scroll.contentView
         let target = clip.constrainBoundsRect(NSRect(origin: point, size: clip.bounds.size)).origin
+        guard target != clip.bounds.origin else { return }
         clip.scroll(to: target)
         scroll.reflectScrolledClipView(clip)
     }
