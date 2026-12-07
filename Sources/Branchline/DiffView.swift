@@ -1634,6 +1634,10 @@ private final class DiffSurfaceView: NSView, NSTableViewDataSource, NSTableViewD
         leftScroll.hasVerticalScroller = mode == .unified
         rightScroll.isHidden = mode == .unified
         leftScroll.horizontalScrollElasticity = mode == .split ? .none : .automatic
+        // A legacy scrollbar consumes viewport space on only the right side.
+        // Overlay scrollers keep both scroll ranges stable as the bars appear.
+        leftScroll.scrollerStyle = mode == .split ? .overlay : NSScroller.preferredScrollerStyle
+        rightScroll.scrollerStyle = .overlay
         needsLayout = true
         if changedDocument || changedFile {
             performedJump = nil
