@@ -20,7 +20,9 @@ final class PublishedUpdateTests: XCTestCase {
             }
         }
 
-        let release = try await Self.waitForRelease(previous: previous, expected: expected)
+        let githubToken = settings["GITHUB_ACTIONS"] == "true" ? settings["BRANCHLINE_LIVE_UPDATE_GITHUB_TOKEN"] : nil
+        unsetenv("BRANCHLINE_LIVE_UPDATE_GITHUB_TOKEN")
+        let release = try await Self.waitForRelease(previous: previous, expected: expected, githubToken: githubToken)
         let archive = try await ReleaseFeed.download(release)
         let files = FileManager.default
         defer { try? files.removeItem(at: archive) }
@@ -37,7 +39,7 @@ final class PublishedUpdateTests: XCTestCase {
         try Data(previous.utf8).write(to: sentinel)
         let staged = try MacUpdateInstallation.stage(archive, version: expected, installed: installed, id: "com.branchline.git")
         XCTAssertTrue(files.isExecutableFile(atPath: staged.appendingPathComponent("payload.app/Contents/MacOS/Branchline").path))
-        let current = try await ReleaseFeed.check(current: expected)
+        let current = try await ReleaseFeed.check(current: expected, githubToken: githubToken)
         XCTAssertNil(current, "An up-to-date copy should not offer the same release.")
         guard replace else { return }
 
@@ -65,11 +67,11 @@ final class PublishedUpdateTests: XCTestCase {
         XCTAssertNotNil(Self.findTestApp(executable), "The new application must still be running.")
     }
 
-    private static func waitForRelease(previous: String, expected: String) async throws -> ReleaseUpdate {
+    private static func waitForRelease(previous: String, expected: String, githubToken: String?) async throws -> ReleaseUpdate {
         var reason = "The release feed did not offer an update."
         for attempt in 0..<10 {
             do {
-                if let release = try await ReleaseFeed.check(current: previous) {
+                if let release = try await ReleaseFeed.check(current: previous, githubToken: githubToken) {
                     if release.version == expected { return release }
                     reason = "The public feed offered \(release.version), expected \(expected)."
                 }

@@ -82,6 +82,7 @@ jobs:
           BRANCHLINE_LIVE_UPDATE_VERSION: ${{ needs.versions.outputs.expected }}
           BRANCHLINE_LIVE_UPDATE_PREVIOUS_VERSION: ${{ needs.versions.outputs.previous }}
           BRANCHLINE_LIVE_UPDATE_RELAUNCH: '1'
+          BRANCHLINE_LIVE_UPDATE_GITHUB_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           isolated_home=$(mktemp -d "$RUNNER_TEMP/branchline-live-home.XXXXXX")

@@ -31,7 +31,13 @@ enum ReleaseFeed {
     private final class Redirects: NSObject, URLSessionTaskDelegate {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-            completionHandler(request.url.map(ReleaseFeed.allowed) == true ? request : nil)
+            guard request.url.map(ReleaseFeed.allowed) == true else {
+                completionHandler(nil)
+                return
+            }
+            var request = request
+            request.setValue(nil, forHTTPHeaderField: "Authorization")
+            completionHandler(request)
         }
     }
 
@@ -39,19 +45,28 @@ enum ReleaseFeed {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 25
         config.timeoutIntervalForResource = 180
-        config.httpAdditionalHeaders = ["User-Agent": "Branchline/1.0", "Accept": "application/vnd.github+json"]
+        config.httpAdditionalHeaders = ["User-Agent": "Branchline/1.0"]
         return URLSession(configuration: config, delegate: Redirects(), delegateQueue: nil)
     }()
 
-    static func check(current: String) async throws -> ReleaseUpdate? {
+    static func check(current: String, githubToken: String? = nil) async throws -> ReleaseUpdate? {
         guard let installed = components(current) else { return nil }
-        let release: Release = try await json("https://api.github.com/repos/\(repository)/releases/latest", limit: 256 * 1024)
+        guard let api = URL(string: "https://api.github.com/repos/\(repository)/releases/latest") else {
+            throw UpdateError.verification
+        }
+        var metadataRequest = URLRequest(url: api)
+        metadataRequest.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        if let githubToken, !githubToken.isEmpty {
+            metadataRequest.setValue("Bearer \(githubToken)", forHTTPHeaderField: "Authorization")
+        }
+        let release: Release = try await json(metadataRequest, limit: 256 * 1024)
         guard release.tag_name.hasPrefix("v") else { return nil }
         let version = String(release.tag_name.dropFirst())
         guard let offered = components(version), installed.lexicographicallyPrecedes(offered),
               release.assets.contains(where: { $0.name == "Branchline-update.json" }) else { return nil }
         let prefix = "https://github.com/\(repository)/releases/download/\(release.tag_name)/"
-        let manifest: Manifest = try await json(prefix + "Branchline-update.json", limit: 8 * 1024)
+        guard let manifestURL = URL(string: prefix + "Branchline-update.json") else { throw UpdateError.verification }
+        let manifest: Manifest = try await json(URLRequest(url: manifestURL), limit: 8 * 1024)
         let name = "Branchline.dmg"
         guard manifest.version == version, let record = manifest.assets["macos"], record.name == name,
               record.sha256.utf8.count == 64, record.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
@@ -60,9 +75,9 @@ enum ReleaseFeed {
         return ReleaseUpdate(version: version, archive: url, sha256: record.sha256)
     }
 
-    private static func json<T: Decodable>(_ path: String, limit: Int) async throws -> T {
-        guard let url = URL(string: path), allowed(url) else { throw UpdateError.verification }
-        let (bytes, response) = try await session.bytes(from: url)
+    private static func json<T: Decodable>(_ request: URLRequest, limit: Int) async throws -> T {
+        guard request.url.map(allowed) == true else { throw UpdateError.verification }
+        let (bytes, response) = try await session.bytes(for: request)
         try validate(response)
         var data = Data()
         for try await byte in bytes {
@@ -99,8 +114,11 @@ enum ReleaseFeed {
     }
 
     private static func validate(_ response: URLResponse) throws {
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-              http.url.map(allowed) == true else { throw UpdateError.verification }
+        guard let http = response as? HTTPURLResponse,
+              let url = http.url, allowed(url) else { throw UpdateError.verification }
+        guard http.statusCode == 200 else {
+            throw UpdateError.httpStatus(http.statusCode, url.host ?? "GitHub")
+        }
     }
 
     private static func components(_ value: String) -> [Int]? {
@@ -114,12 +132,14 @@ enum ReleaseFeed {
 
 private enum UpdateError: LocalizedError {
     case installation, verification, busy
+    case httpStatus(Int, String)
 
     var errorDescription: String? {
         switch self {
         case .installation: "Move Branchline to a writable Applications folder before installing the update."
         case .verification: "Branchline could not verify the downloaded update."
         case .busy: "Finish the active Git operation before restarting Branchline."
+        case let .httpStatus(status, host): "\(host) returned HTTP \(status) while fetching the update."
         }
     }
 }
