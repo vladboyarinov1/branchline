@@ -181,7 +181,7 @@ public partial class MainWindow
             }),
             new("Update Project", "Apply fetched commits to the current branch", "Ctrl+T", idle && status?.Upstream is not null, async () =>
             {
-                if (active is { } tab) await MutateAsync(token => tab.Git.UpdateAsync(token), true, "Updating…");
+                if (active is { } tab) await MutateAsync(token => tab.Git.UpdateAsync(token), true, "Updating…", resolveConflicts: true);
             }),
             new("Refresh File Status", "Refresh changed files", "F5", idle, async () =>
             {

@@ -103,6 +103,8 @@ final class Workspace {
     var projectFiles: ProjectFilesModel?
     private(set) var commitMode: CommitMode = .selectedFiles
     private(set) var includedPaths = Set<String>()
+    var pendingConflict: GitFile?
+    var conflicts: [GitFile] { status?.files.filter { $0.unstaged == .conflicted } ?? [] }
     private(set) var operation: GitOperation?
     private(set) var historyPath: String?
     var historyAuthor = "" {
@@ -373,12 +375,15 @@ final class Workspace {
     }
 
     private var initialWorkingFile: GitFile? {
-        let files = status?.files ?? []
+        initialFile(in: status?.files ?? [])
+    }
+
+    private func initialFile(in files: [GitFile]) -> GitFile? {
         return files.first(where: { $0.unstaged != nil }) ?? files.first
     }
 
-    private func workingFile(matching previous: GitFile) -> GitFile? {
-        let files = status?.files ?? []
+    private func workingFile(matching previous: GitFile, in snapshot: [GitFile]? = nil) -> GitFile? {
+        let files = snapshot ?? status?.files ?? []
         return files.first(where: { $0.path == previous.path })
             ?? files.first(where: { $0.originalPath == previous.path || $0.path == previous.originalPath })
     }
@@ -505,6 +510,23 @@ final class Workspace {
         else { snapshot = try await git.status() }
         try Task.checkCancellation()
         guard self.git?.root == git.root else { return }
+        // Keep the outgoing file visible until its replacement is ready.
+        var replacement: (FileFocus, DiffSource)?
+        if activity != nil, isFront, let previous = focus, previous.context.isWorkingFile,
+           workingFile(matching: previous.file, in: snapshot.files) == nil,
+           let file = initialFile(in: snapshot.files), !snapshot.files.contains(where: { $0.unstaged == .conflicted }) {
+            let revision = fileSelectionRevision
+            let previousMode = commitMode
+            let context: GitPatchContext = commitMode == .selectedFiles
+                ? .working(unborn: snapshot.isUnborn) : workingContext(for: file)
+            let next = FileFocus(file: file, context: context)
+            let source = try? await readDiff(next, in: git)
+            try Task.checkCancellation()
+            guard self.git?.root == git.root else { return }
+            if let source, focus == previous, revision == fileSelectionRevision, previousMode == commitMode {
+                replacement = (next, source)
+            }
+        }
         let sawHead = snapshot.head != status?.head || snapshot.branch != status?.branch
         if !isFront { snapshot.files = [] }
         if status != snapshot { status = snapshot }
@@ -514,7 +536,7 @@ final class Workspace {
         hasWorkingStatus = true
         projectFiles?.refreshPreview(affectedBy: changes)
         reconcileCommitSelection(with: snapshot)
-        let hasConflicts = operation != nil && snapshot.files.contains(where: { $0.unstaged == .conflicted })
+        let hasConflicts = snapshot.files.contains(where: { $0.unstaged == .conflicted })
         let switchToChanges = hasConflicts && activity != nil && mode != .changes
         let choosesInitialFile = switchToChanges && !focusIsWorkingFile
         if switchToChanges { activate(.changes) }
@@ -522,7 +544,12 @@ final class Workspace {
             commitToolVisible = true
         }
         if hasConflicts && activity != nil { projectFiles?.visible = false }
-        if !choosesInitialFile && (mode == .changes || focusIsWorkingFile) {
+        if let (target, source) = replacement {
+            cancelPatchRead()
+            focus = target
+            diffSource = source
+            patchError = nil
+        } else if !choosesInitialFile && (mode == .changes || focusIsWorkingFile) {
             let focusedPathChanged = focus.map {
                 changes.affectsWorkingPatch(for: $0.file.path, originalPath: $0.file.originalPath)
             } ?? false
@@ -1085,19 +1112,20 @@ final class Workspace {
     }
 
     func integrate(_ ref: GitRef, using operation: GitOperation, into branch: String) {
-        perform(operation.name, success: "\(operation.name) complete") {
+        perform(operation.name, success: "\(operation.name) complete", conflictOperation: operation) {
             try await $0.integrateBranch(ref, operation: operation, into: branch)
         }
     }
 
     func applyCommit(_ hash: String, operation: GitOperation, into branch: String) {
-        perform(operation.name, success: "\(operation.name) complete") {
+        perform(operation.name, success: "\(operation.name) complete", conflictOperation: operation) {
             try await $0.applyCommit(hash, operation: operation, into: branch)
         }
     }
 
     func finish(_ operation: GitOperation, abort: Bool) {
-        perform(operation.name, success: abort ? "\(operation.name) cancelled" : "\(operation.name) complete") {
+        perform(operation.name, success: abort ? "\(operation.name) cancelled" : "\(operation.name) complete",
+                conflictOperation: abort ? nil : operation) {
             try await $0.finishOperation(operation, abort: abort)
         }
     }
@@ -1183,11 +1211,9 @@ final class Workspace {
         let amend = self.amend
         guard canCommit, let status else { return }
         let files = commitMode == .selectedFiles ? status.files.filter(isIncluded) : nil
-        perform(amend ? "Amending last commit" : "Creating commit", success: "Commit created") { git in
+        perform(amend ? "Amending last commit" : "Creating commit", success: pushAfter ? nil : "Commit created") { git in
             if let files {
                 try await git.commit(message, amend: amend, files: files)
-                self.includedPaths.subtract(files.map(\.path))
-                self.saveCommitSelection()
             } else {
                 try await git.commit(message, amend: amend)
             }
@@ -1238,7 +1264,7 @@ final class Workspace {
         networkTask = task
         networkOperation = operation
         perform(label, success: "\(operation.rawValue) complete",
-                cancellationFeedback: "\(operation.rawValue) cancelled") { _ in
+                changes: .metadataOnly, cancellationFeedback: "\(operation.rawValue) cancelled") { _ in
             defer {
                 self.networkTask = nil
                 self.networkOperation = nil
@@ -1281,6 +1307,7 @@ final class Workspace {
                 loadWaitingHistory()
                 scheduleWatchedRefresh()
             }
+            var conflictError: Error?
             do {
                 try await action(git)
                 if let success { feedback = success }
@@ -1288,6 +1315,7 @@ final class Workspace {
                 feedback = cancellationFeedback
             } catch {
                 if let conflictOperation, gitDirectory.flatMap({ GitOperation.detect(in: $0) }) == conflictOperation {
+                    conflictError = error
                     updateOperation()
                 } else {
                     report(label, error)
@@ -1302,6 +1330,10 @@ final class Workspace {
             pendingManualRefresh = false
             do {
                 try await reloadState(git, changes: invalidation, userInitiated: userInitiated)
+                if let conflictError {
+                    if let file = conflicts.first { pendingConflict = file }
+                    else { report(label, conflictError) }
+                }
                 if userInitiated && success == nil { feedback = "Repository refreshed" }
             } catch {
                 commitAndPushPending = false

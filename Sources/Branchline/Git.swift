@@ -413,6 +413,21 @@ struct Git: Sendable {
         return try await read(arguments, limit: Self.patchLimit, literalPaths: true, indexFile: index).string
     }
 
+    func conflictStages(_ path: String) async throws -> Data {
+        let entries = try await read(["ls-files", "-u", "-z", "--", path], literalPaths: true)
+        guard !entries.data.isEmpty else { throw GitError.operationChanged }
+        return entries.data
+    }
+
+    func resolve(_ file: GitFile, stages: Data, draft: WorktreeFileDraft, result: String) async throws {
+        guard try MergeDocument(result).blocks.isEmpty else { throw MergeDocument.invalid }
+        guard try await conflictStages(file.path) == stages else { throw GitError.operationChanged }
+        let current = try WorktreeFileDraft.read(root: root, path: file.path)
+        guard current.text.hasSameFileBytes(as: draft.text) else { throw WorktreeFileError.changed }
+        try draft.save(result, root: root, path: file.path)
+        try await stage([file])
+    }
+
     func stage(_ files: [GitFile]) async throws {
         let paths = files.flatMap { file in
             file.unstaged == .renamed ? [file.originalPath, file.path].compactMap { $0 } : [file.path]

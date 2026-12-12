@@ -95,6 +95,8 @@ public partial class MainWindow
     private void AddChangeParityItems(ContextMenu menu, WorkspaceState target, FileChange file)
     {
         menu.Items.Add(new Separator());
+        if (file.IsConflicted)
+            AddGitMenuItem(menu, "Resolve Conflict…", () => ResolveAsync(target, file), operation is null);
         AddGitMenuItem(menu, "Show File History", () => SetHistoryScopeAsync(target, "HEAD", file.Path));
         AddGitMenuItem(menu, "Rollback Unstaged Changes…", () => RollbackWorkingFileAsync(target, file),
             operation is null && !file.IsConflicted && file.Worktree is not ('.' or '?'));
@@ -174,7 +176,7 @@ public partial class MainWindow
         await MutateAsync(token => rebase
             ? target.Git.RebaseBranchAsync(reference, currentBranch, token)
             : target.Git.MergeBranchAsync(reference, currentBranch, token),
-            updateHistory: true, actionStatus: rebase ? "Rebasing branch…" : "Merging branch…");
+            updateHistory: true, actionStatus: rebase ? "Rebasing branch…" : "Merging branch…", resolveConflicts: true);
     }
 
     private async Task ApplyCommitFromLogAsync(WorkspaceState target, CommitEntry commit, bool revert)
@@ -188,7 +190,7 @@ public partial class MainWindow
         await MutateAsync(token => revert
             ? target.Git.RevertAsync(commit.Hash, currentBranch, token)
             : target.Git.CherryPickAsync(commit.Hash, currentBranch, token),
-            updateHistory: true, actionStatus: revert ? "Reverting commit…" : "Cherry-picking commit…");
+            updateHistory: true, actionStatus: revert ? "Reverting commit…" : "Cherry-picking commit…", resolveConflicts: true);
     }
 
     private async Task RollbackWorkingFileAsync(WorkspaceState target, FileChange file)

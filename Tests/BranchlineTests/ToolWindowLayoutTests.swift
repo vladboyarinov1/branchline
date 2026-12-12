@@ -172,6 +172,212 @@ final class ToolWindowLayoutTests: XCTestCase {
         return view.subviews.lazy.map { self.diffHeight(in: $0) }.first { $0 > 0 } ?? 0
     }
 
+    @MainActor
+    func testCommitAndPushKeepReviewStable() async throws {
+        _ = NSApplication.shared
+        let root = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let remote = root.appendingPathComponent(".git/origin.git")
+        try git(["init", "--bare", "--quiet", remote.path], at: root)
+        for (key, value) in [("user.name", "UI Test"), ("user.email", "ui@example.invalid"),
+                             ("commit.gpgsign", "false"), ("core.hooksPath", "/dev/null")] {
+            try git(["config", "--local", key, value], at: root)
+        }
+        try git(["remote", "add", "origin", remote.path], at: root)
+        try git(["push", "-qu", "origin", "main"], at: root)
+        try Data("remaining\n".utf8).write(to: root.appendingPathComponent("other.txt"))
+        let repo = Git(root: root)
+        let model = Workspace()
+        try await model.attach(repo)
+        model.setFront(true)
+        defer { model.setFront(false) }
+        model.setCommitMode(.selectedFiles)
+        model.commitMessage = "Test change"
+        let file = try XCTUnwrap(model.trackedChanges.first)
+        model.setIncluded(model.unversionedFiles, included: false)
+        model.setIncluded([file], included: true)
+        model.preview(file, model.workingContext)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1300, height: 780),
+                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: RepositoryView(workspace: model) { Text("Review test") })
+        window.contentView = host
+        func views(_ view: NSView) -> [NSView] {
+            var result = [view]
+            for child in view.subviews { result.append(contentsOf: views(child)) }
+            return result
+        }
+        for _ in 0..<300 {
+            host.layoutSubtreeIfNeeded()
+            if model.patch != nil && diffHeight(in: host) > 0 { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(model.canCommit)
+        var heights = Set<Int>()
+        var unchecked = 0, blank = 0, collapsed = 0, frames = 0
+        func sample() {
+            host.layoutSubtreeIfNeeded()
+            let controls = views(host)
+            for view in controls where String(describing: type(of: view)) == "EditorScrollView" {
+                heights.insert(Int(view.frame.height.rounded()))
+            }
+            if diffPanes(in: host).isEmpty || diffHeight(in: host) < 10 { collapsed += 1 }
+            if model.status?.files.contains(file) == true && !model.isIncluded(file) { unchecked += 1 }
+            if model.patch == nil { blank += 1 }
+            frames += 1
+        }
+        func settle() async throws {
+            for _ in 0..<600 {
+                sample()
+                if model.activity == nil && model.patch != nil { break }
+                try await Task.sleep(for: .milliseconds(8))
+            }
+            XCTAssertNil(model.activity)
+            XCTAssertNil(model.notice)
+        }
+        sample()
+        model.commit()
+        try await settle()
+        XCTAssertEqual(model.status?.ahead, 1)
+        XCTAssertEqual(model.focus?.file.path, "other.txt")
+        let push = try await repo.pushPreview(branch: "main", head: XCTUnwrap(model.status?.head), upstream: model.status?.upstream, remote: nil)
+        model.push(push)
+        try await settle()
+        XCTAssertEqual(model.status?.ahead, 0)
+        XCTAssertEqual(model.commitMessage, "Test change")
+        print("Review samples", frames, "editor heights", heights, "collapsed", collapsed, "unchecked", unchecked, "blank", blank)
+        XCTAssertEqual(heights.count, 1)
+        XCTAssertEqual(collapsed, 0)
+        XCTAssertEqual(unchecked, 0)
+        XCTAssertEqual(blank, 0)
+
+        // Commit the last file using the combined action, then confirm the outgoing commit locally.
+        window.contentView = nil
+        model.setFront(false)
+        let combined = Workspace()
+        try await combined.attach(repo)
+        combined.setFront(true)
+        defer { combined.setFront(false) }
+        combined.setCommitMode(.selectedFiles)
+        combined.setIncluded(combined.unversionedFiles, included: true)
+        combined.commitMessage = "Last change"
+        XCTAssertTrue(combined.canCommit)
+        combined.commit(pushAfter: true)
+        func finish() async throws {
+            for _ in 0..<600 {
+                if combined.activity == nil { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertNil(combined.activity)
+            XCTAssertNil(combined.notice)
+            XCTAssertNil(combined.focus)
+            XCTAssertTrue(combined.status?.files.isEmpty == true)
+        }
+        try await finish()
+        XCTAssertTrue(combined.consumeCommitAndPush())
+        XCTAssertFalse(combined.consumeCommitAndPush())
+        let last = try await repo.pushPreview(branch: "main", head: XCTUnwrap(combined.status?.head),
+                                              upstream: combined.status?.upstream, remote: nil)
+        XCTAssertEqual(last.commits.count, 1)
+        let sheet = NSHostingView(rootView: PushSheet(branch: "main", upstream: last.upstream, remotes: [],
+            load: { _ in XCTFail("Repeated preview read"); return last },
+            action: combined.push, result: .success(last)))
+        window.contentView = sheet
+        let height = sheet.fittingSize.height
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(sheet.fittingSize.height, height, accuracy: 1)
+        combined.push(last)
+        try await finish()
+        XCTAssertEqual(combined.status?.ahead, 0)
+        try git(["--git-dir", remote.path, "cat-file", "-e", last.head], at: root)
+    }
+
+    func testMergeDocument() throws {
+        var doc = try MergeDocument("before\r\n<<<<<<< HEAD\r\nleft\r\n=======\r\nright\r\n>>>>>>> side\r\nafter")
+        XCTAssertEqual(doc.blocks.count, 1)
+        guard doc.blocks.count == 1 else { return }
+        doc.blocks[0].result = doc.blocks[0].left + doc.blocks[0].right
+        XCTAssertEqual(try doc.merged(), "before\r\nleft\r\nright\r\nafter")
+        doc.blocks[0].result = ""
+        XCTAssertEqual(try doc.merged(), "before\r\nafter")
+        doc.blocks[0].result = "edited"
+        XCTAssertEqual(try doc.merged(), "before\r\nedited\r\nafter")
+        XCTAssertThrowsError(try MergeDocument("<<<<<<< HEAD\nleft\n=======\n"))
+    }
+
+    @MainActor
+    func testConflictFlow() async throws {
+        let root = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("sample.txt")
+        for (key, value) in [("user.name", "UI Test"), ("user.email", "ui@example.invalid"),
+                             ("commit.gpgsign", "false"), ("core.hooksPath", "/dev/null"), ("merge.conflictStyle", "diff3")] {
+            try git(["config", key, value], at: root)
+        }
+        let middle = String(repeating: "unchanged\n", count: 15)
+        func change(_ value: String) throws {
+            try Data((value + "\n" + middle + value + "\n").utf8).write(to: url)
+            try git(["commit", "-qam", value], at: root)
+        }
+        try change("ancestor")
+        try git(["checkout", "-qb", "feature"], at: root)
+        try change("right")
+        try git(["checkout", "-q", "main"], at: root)
+        try change("left")
+        let repo = Git(root: root)
+        let model = Workspace()
+        try await model.attach(repo)
+        model.setFront(true)
+        defer { model.setFront(false) }
+        let refs = try await repo.refs()
+        let other = try XCTUnwrap(refs.first { $0.name == "feature" })
+        func finish() async throws {
+            for _ in 0..<600 {
+                if model.activity == nil { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertNil(model.activity)
+            XCTAssertNil(model.notice)
+        }
+        for operation in [GitOperation.rebase, .cherryPick] {
+            if operation == .rebase { model.integrate(other, using: operation, into: "main") }
+            else { model.applyCommit(other.hash, operation: operation, into: "main") }
+            try await finish()
+            XCTAssertEqual(model.operation, operation)
+            XCTAssertEqual(model.pendingConflict?.path, "sample.txt")
+            model.pendingConflict = nil
+            model.finish(operation, abort: true)
+            try await finish()
+            XCTAssertNil(model.operation)
+            XCTAssertTrue(model.status?.files.isEmpty == true)
+        }
+        model.integrate(other, using: .merge, into: "main")
+        try await finish()
+        XCTAssertEqual(model.operation, .merge)
+        let file = try XCTUnwrap(model.pendingConflict)
+        let stages = try await repo.conflictStages(file.path)
+        let draft = try WorktreeFileDraft.read(root: root, path: file.path)
+        var doc = try MergeDocument(draft.text)
+        XCTAssertEqual(doc.remaining, 2)
+        XCTAssertThrowsError(try doc.merged())
+        guard doc.blocks.count == 2 else { return }
+        doc.blocks[0].result = doc.blocks[0].left
+        doc.blocks[1].result = doc.blocks[1].right
+        let result = try doc.merged()
+        XCTAssertEqual(result, "left\n" + middle + "right\n")
+        try Data("external edit".utf8).write(to: url)
+        do {
+            try await repo.resolve(file, stages: stages, draft: draft, result: result)
+            XCTFail("Stale draft accepted")
+        } catch WorktreeFileError.changed {}
+        try Data(draft.text.utf8).write(to: url)
+        try await repo.resolve(file, stages: stages, draft: draft, result: result)
+        model.finish(.merge, abort: false)
+        try await finish()
+        XCTAssertNil(model.operation)
+        XCTAssertTrue(model.status?.files.isEmpty == true)
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), result)
+    }
+
     private func makeRepository() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

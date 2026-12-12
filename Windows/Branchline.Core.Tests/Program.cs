@@ -171,7 +171,41 @@ try
     Check(await DemoRepository.CreateAsync(demoRoot) == demoRoot && (await demo.StatusAsync()).Ahead == 0,
         "demo push works locally and reopening preserves the demo state");
 
-    Console.WriteLine("PASS: repository discovery, unborn index, diffs, selection and index commits, literal paths, push preview, local push, stale push, fetch/update, history paging and filtering across renames, refs, branch creation and rename, comparison, merge, rebase, safe branch deletion, rollback, Git hooks, output limit, cancellation, push retry and demo fixture.");
+    var conflictRoot = Directory.CreateDirectory(Path.Combine(temp, "conflict")).FullName;
+    await Git(conflictRoot, "init", "-b", "main");
+    await Identity(conflictRoot);
+    await Git(conflictRoot, "config", "merge.conflictStyle", "diff3");
+    await Git(conflictRoot, "config", "core.autocrlf", "false");
+    var conflictRepo = await GitRepository.OpenAsync(conflictRoot);
+    const string literal = "both [1].txt";
+    var conflictPath = Path.Combine(conflictRoot, literal);
+    var common = string.Concat(Enumerable.Repeat("common\n", 12));
+    async Task Change(string line)
+    {
+        await File.WriteAllTextAsync(conflictPath, line + "\n" + common + line + "\n");
+        await Git(conflictRoot, "add", ".");
+        await Git(conflictRoot, "commit", "-m", line);
+    }
+    await Change("base");
+    await Git(conflictRoot, "checkout", "-b", "other");
+    await Change("theirs");
+    await Git(conflictRoot, "checkout", "main");
+    await Change("ours");
+    var otherBranch = (await conflictRepo.RefsAsync()).Single(r => r.Name == "other");
+    try { await conflictRepo.MergeBranchAsync(otherBranch, "main"); }
+    catch (GitException) { }
+    var unresolved = (await conflictRepo.StatusAsync()).Files.Single(f => f.IsConflicted);
+    Check((await conflictRepo.ConflictStagesAsync(unresolved.Path)).Length > 0, "conflict index");
+    var mergeDoc = new MergeDocument(await File.ReadAllTextAsync(conflictPath));
+    Check(mergeDoc.Blocks.Count == 2, "diff3 conflict ranges");
+    mergeDoc.Blocks[0].Result = mergeDoc.Blocks[0].Left;
+    mergeDoc.Blocks[1].Result = mergeDoc.Blocks[1].Right;
+    Check(mergeDoc.Merged() == "ours\n" + common + "theirs\n", "mixed resolution");
+    await File.WriteAllTextAsync(conflictPath, mergeDoc.Merged());
+    await conflictRepo.StageAsync(unresolved);
+    await conflictRepo.ContinueAsync("merge");
+    Check((await conflictRepo.StatusAsync()).Files.Count == 0 && await conflictRepo.OperationAsync() is null, "continued merge");
+    Console.WriteLine("PASS: conflict resolution, repository discovery, unborn index, diffs, selection and index commits, literal paths, push preview, local push, stale push, fetch/update, history paging and filtering across renames, refs, branch creation and rename, comparison, merge, rebase, safe branch deletion, rollback, Git hooks, output limit, cancellation, push retry and demo fixture.");
 }
 finally
 {

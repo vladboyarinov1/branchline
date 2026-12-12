@@ -372,24 +372,28 @@ public partial class MainWindow : Window
             var previous = target.Status;
             bool historyChanged = previous is { } known && (known.Branch != status.Branch || known.Head != status.Head ||
                 known.Upstream != status.Upstream || known.Ahead != status.Ahead || known.Behind != status.Behind);
-            var unchanged = previous is { } old && old.Branch == status.Branch && old.Upstream == status.Upstream &&
-                old.Head == status.Head && old.Ahead == status.Ahead &&
-                old.Behind == status.Behind && old.Files.SequenceEqual(status.Files);
+            bool sameFiles = previous is { } old && old.Head == status.Head && old.Branch == status.Branch &&
+                old.Files.SequenceEqual(status.Files);
+            bool unchanged = sameFiles && !historyChanged;
             var pending = (status.Files.Any(f => f.IsConflicted) || gitOperation is not null || !unchanged)
                 ? await target.Git.OperationAsync(token) : null;
             token.ThrowIfCancellationRequested();
             // A cancelled refresh must leave the last displayed snapshot available for comparison.
             target.Status = status;
             gitOperation = pending;
-            OperationLabel.Text = pending ?? "";
-            OperationControls.Visibility = pending is null ? Visibility.Collapsed : Visibility.Visible;
+            int conflicts = status.Files.Count(f => f.IsConflicted);
+            OperationLabel.Text = conflicts > 0 ? $"{conflicts} left" : pending ?? "";
+            ResolveButton.Visibility = conflicts > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ContinueButton.Visibility = pending is not null && conflicts == 0 ? Visibility.Visible : Visibility.Collapsed;
+            AbortButton.Visibility = pending is not null ? Visibility.Visible : Visibility.Collapsed;
+            OperationControls.Visibility = pending is null && conflicts == 0 ? Visibility.Collapsed : Visibility.Visible;
             if (unchanged)
             {
                 if (forcePreview && currentFile is not null && currentCommit is null && fileBuffer is null)
                     await ReadDiffAsync(currentFile, currentSource, null);
                 return;
             }
-            ApplyStatus(target, status);
+            ApplyStatus(target, status, refreshFiles: !sameFiles || forcePreview);
             if (historyChanged)
             {
                 InvalidateHistory();
@@ -400,7 +404,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { if (ReferenceEquals(target, active)) ShowError(ex); }
     }
 
-    private void ApplyStatus(WorkspaceState target, RepositoryStatus status)
+    private void ApplyStatus(WorkspaceState target, RepositoryStatus status, bool refreshFiles = true)
     {
         BranchLabel.Text = status.Branch ?? "Detached HEAD";
         AheadText.Text = status.Ahead == 0 ? "" : $"↗ {status.Ahead}";
@@ -408,6 +412,7 @@ public partial class MainWindow : Window
         AheadText.Visibility = status.Ahead == 0 ? Visibility.Collapsed : Visibility.Visible;
         BehindText.Visibility = status.Behind == 0 ? Visibility.Collapsed : Visibility.Visible;
         SetStatus(target.Git.Root);
+        if (!refreshFiles) return;
         var present = status.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         target.Included.IntersectWith(present);
         if (target.SelectedPath is null && sidebar == "commit" && !smokeMode)
@@ -451,6 +456,9 @@ public partial class MainWindow : Window
             AddGroup("Unversioned Files", status.Files.Where(f => f.IsUntracked), f => target.Included.Contains(f.Path));
         }
 
+        if (loadPreview && selected is not null && currentFile?.Path == selected &&
+            currentCommit is null && fileBuffer is null && !status.Files.Any(file => file.Path == selected))
+            target.SelectedPath = selected = rows.FirstOrDefault(row => row.File is not null)?.File?.Path;
         string? groupName = (ChangesList.SelectedItem as ChangeRow)?.Group;
         switching = true;
         ChangesList.ItemsSource = rows;
@@ -460,7 +468,7 @@ public partial class MainWindow : Window
         if (!loadPreview) return;
         if (ChangesList.SelectedItem is ChangeRow { File: { } next } row && currentCommit is null && fileBuffer is null)
             _ = ReadDiffAsync(next, SourceFor(row), null);
-        else if (selected is not null && currentFile?.Path == selected && currentCommit is null && fileBuffer is null)
+        else if (currentFile is not null && (status.Files.Count == 0 || currentFile.Path == selected) && currentCommit is null && fileBuffer is null)
         {
             Cancel(ref previewRequest);
             currentFile = null;
@@ -799,9 +807,16 @@ public partial class MainWindow : Window
             history.Clear();
             graph = new(directions);
             AppendHistory(commits);
-            CommitFiles.ItemsSource = null;
-            CommitDetail.Text = "";
-            currentCommit = null;
+            var retained = currentCommit is null ? null : history.FirstOrDefault(row => row.Commit.Hash == currentCommit.Hash);
+            if (retained is not null)
+                HistoryList.SelectedItem = retained;
+            else
+            {
+                CommitFiles.ItemsSource = null;
+                CommitDetail.Text = "";
+                CommitDetail.ToolTip = null;
+                currentCommit = null;
+            }
             historyLoadedSearch = filter;
             switching = false;
             historyHasMore = commits.Count > PageSize;
@@ -1105,7 +1120,7 @@ public partial class MainWindow : Window
     private async void ContinueGit(object sender, RoutedEventArgs e)
     {
         if (active is { } target && gitOperation is { } value)
-            await MutateAsync(t => target.Git.ContinueAsync(value, t), true);
+            await MutateAsync(t => target.Git.ContinueAsync(value, t), true, resolveConflicts: true);
     }
 
     private async void AbortGit(object sender, RoutedEventArgs e)
@@ -1122,7 +1137,7 @@ public partial class MainWindow : Window
 
     private async void Update(object sender, RoutedEventArgs e)
     {
-        if (active is { } target) await MutateAsync(t => target.Git.UpdateAsync(t), true, "Updating…");
+        if (active is { } target) await MutateAsync(t => target.Git.UpdateAsync(t), true, "Updating…", resolveConflicts: true);
     }
 
     private async void Push(object sender, RoutedEventArgs e) => await ShowPushAsync();
@@ -1138,7 +1153,7 @@ public partial class MainWindow : Window
             var remotes = snapshot.Upstream is null ? await target.Git.RemotesAsync() : [];
             if (!ReferenceEquals(target, active) || operation is not null) return;
             if (ShowPushPreview(target, snapshot, remotes) is not { } preview || !ReferenceEquals(target, active)) return;
-            await MutateAsync(t => target.Git.PushAsync(preview, t), true, "Pushing…");
+            await MutateAsync(t => target.Git.PushAsync(preview, t), true, "Pushing…", refreshPreview: false);
         }
         catch (Exception ex) { if (ReferenceEquals(target, active)) ShowError(ex); }
     }
@@ -1276,7 +1291,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task<bool> MutateAsync(Func<CancellationToken, Task> action, bool updateHistory = false, string? actionStatus = null)
+    private async Task<bool> MutateAsync(Func<CancellationToken, Task> action, bool updateHistory = false, string? actionStatus = null, bool refreshPreview = true, bool resolveConflicts = false)
     {
         if (operation is not null || active is not { } target) return false;
         if (fileBuffer is not null && !await SaveCurrentAsync()) return false;
@@ -1298,10 +1313,18 @@ public partial class MainWindow : Window
             if (actionStatus is not null && StatusLine.Text == actionStatus)
                 SetStatus(active?.Git.Root ?? "");
         }
-        await RefreshAsync(true);
+        await RefreshAsync(refreshPreview);
         if (updateHistory && historyNeedsRefresh && dock == "history" && ReferenceEquals(active, target))
             await ReloadHistoryAsync();
-        if (failure is not null && operation is null && ReferenceEquals(active, target)) SetStatus(failure);
+        if (failure is not null && operation is null && ReferenceEquals(active, target))
+        {
+            if (resolveConflicts && gitOperation is not null && target.Status?.Files.FirstOrDefault(f => f.IsConflicted) is { } conflict)
+            {
+                if (sidebar != "commit") ToggleSidebar("commit");
+                await ResolveAsync(target, conflict);
+            }
+            else SetStatus(failure);
+        }
         return success;
     }
 

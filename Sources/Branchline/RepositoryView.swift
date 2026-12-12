@@ -6,7 +6,7 @@ struct RepositoryView<ProjectTabs: View>: View {
     let workspaceTabs: WorkspaceTabs?
     let projectTabs: ProjectTabs
     @State private var sheet: ActionSheet?
-    @State private var loadingRemotes = false
+    @State private var preparingPush = false
     @State private var syncTask: Task<Void, Never>?
     @State private var confirmation: Confirmation?
     @State private var queuedAction: (() -> Void)?
@@ -37,6 +37,7 @@ struct RepositoryView<ProjectTabs: View>: View {
 
     private enum ActionSheet: Identifiable {
         case branch(GitRef?), rename(GitRef), push(PushDestination, [String]), actions(Bool), branches, keymap
+        case resolve(GitFile)
         case editFile(URL, String), reset(HistoryEntry, branch: String, head: String)
         var id: Int {
             switch self {
@@ -48,6 +49,7 @@ struct RepositoryView<ProjectTabs: View>: View {
             case .keymap: 6
             case .editFile: 7
             case .reset: 8
+            case .resolve: 9
             }
         }
     }
@@ -56,6 +58,7 @@ struct RepositoryView<ProjectTabs: View>: View {
         let branch: String
         let upstream: String?
         let head: String
+        let initial: Result<GitPushPreview, Error>?
     }
 
     private enum ChangeGroup: String {
@@ -68,8 +71,8 @@ struct RepositoryView<ProjectTabs: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             workspaceBar
-            if let operation = workspace.operation {
-                operationBar(operation).padding(.bottom, WorkbenchLayout.gutter)
+            if workspace.operation != nil || !workspace.conflicts.isEmpty {
+                operationBar(workspace.operation).padding(.bottom, WorkbenchLayout.gutter)
             }
             HStack(alignment: .top, spacing: 0) {
                 toolStrip
@@ -117,7 +120,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                     PushSheet(branch: destination.branch, upstream: destination.upstream, remotes: remotes, load: { remote in
                         try await git.pushPreview(branch: destination.branch, head: destination.head,
                                                   upstream: destination.upstream, remote: remote)
-                    }, action: workspace.push)
+                    }, action: workspace.push, result: destination.initial)
                 }
             case .reset(let entry, let branch, let head):
                 ResetSheet(branch: branch, hash: String(entry.id.prefix(8)), subject: entry.subject) {
@@ -132,18 +135,26 @@ struct RepositoryView<ProjectTabs: View>: View {
                                 canCreate: canCreateBranch)
             case .keymap:
                 GitKeymapView().workbenchHints()
+            case .resolve(let file):
+                ConflictResolver(workspace: workspace, file: file)
             case .editFile(let root, let path):
                 WorktreeFileEditor(root: root, path: path, saved: workspace.worktreeFileDidChange)
             }
         }
         .onChange(of: workspace.activity) { _, _ in
-            if workspace.consumeCommitAndPush() { preparePush() }
+            if workspace.activity == nil, sheet == nil, let file = workspace.pendingConflict {
+                workspace.pendingConflict = nil
+                sheet = .resolve(file)
+            } else if workspace.consumeCommitAndPush() { preparePush() }
         }
         .onChange(of: workspace.commandRequest) { _, request in
             if let request, sheet == nil, confirmation == nil { handle(request.command) }
         }
         .onAppear {
-            if workspace.consumeCommitAndPush() { preparePush() }
+            if workspace.activity == nil, sheet == nil, let file = workspace.pendingConflict {
+                workspace.pendingConflict = nil
+                sheet = .resolve(file)
+            } else if workspace.consumeCommitAndPush() { preparePush() }
         }
         .task(id: workspace.feedback) {
             guard workspace.feedback != nil else { return }
@@ -395,7 +406,7 @@ struct RepositoryView<ProjectTabs: View>: View {
         let runningPush = workspace.networkOperation == .push
         let cancelling = workspace.isCancellingNetworkOperation ? workspace.networkOperation?.rawValue : nil
         let progress = workspace.isUpdatingIndex ? nil
-            : (cancelling.map { "Cancelling \($0)" } ?? workspace.activity ?? (loadingRemotes ? "Loading remotes" : nil))
+            : (cancelling.map { "Cancelling \($0)" } ?? workspace.activity ?? (preparingPush ? "Preparing push" : nil))
         return HStack(alignment: .center, spacing: 6) {
             projectTabs
                 .padding(.leading, 78)
@@ -448,14 +459,14 @@ struct RepositoryView<ProjectTabs: View>: View {
                     Text("Fetch")
                 }
             }
-            .buttonStyle(StudioButton(kind: .quiet))
+            .buttonStyle(StudioButton(kind: .quiet, keepsEnabledAppearance: !runningFetch))
             .disabled(workspace.activity != nil && !workspace.canCancel(.fetch))
             .accessibilityLabel(runningFetch ? "Cancel Fetch" : "Fetch")
             .workbenchHint(runningFetch ? "Cancel Fetch" : "Fetch · Get updates from the remote")
             Button { workspace.updateFromUpstream() } label: {
                 Image(systemName: "arrow.down.to.line").frame(width: 14)
             }
-            .buttonStyle(StudioButton(kind: .quiet, keepsEnabledAppearance: workspace.isUpdatingIndex && canUpdateWhenIdle))
+            .buttonStyle(StudioButton(kind: .quiet, keepsEnabledAppearance: canUpdateWhenIdle))
             .accessibilityLabel("Update Project")
             .accessibilityValue(behind > 0 ? "Incoming commits: \(behind)" : "")
             .disabled(!canUpdate)
@@ -472,7 +483,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                         if runningPush { Image(systemName: "xmark").accessibilityHidden(true) }
                     }
             }
-            .buttonStyle(StudioButton(keepsEnabledAppearance: workspace.isUpdatingIndex && canPushWhenIdle))
+            .buttonStyle(StudioButton(keepsEnabledAppearance: canPushWhenIdle))
             .accessibilityLabel(runningPush ? "Cancel Push" : "Push")
             .accessibilityValue(!runningPush && ahead > 0 ? "Outgoing commits: \(ahead)" : "")
             .disabled(runningPush ? !workspace.canCancel(.push) : !canPush)
@@ -485,14 +496,17 @@ struct RepositoryView<ProjectTabs: View>: View {
         .background(Palette.header)
     }
 
-    private func operationBar(_ operation: GitOperation) -> some View {
-        let conflicts = workspace.unstaged.contains(where: { $0.unstaged == .conflicted })
+    private func operationBar(_ operation: GitOperation?) -> some View {
+        let conflicts = workspace.conflicts
         return HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(Palette.yellow)
-            Text(conflicts ? "Resolve conflicts and stage the files" : "\(operation.name) in progress")
+            Text(conflicts.isEmpty ? "\(operation?.name ?? "Git") in progress" : "Unresolved files · \(conflicts.count)")
                 .font(.system(size: 11, weight: .semibold)).lineLimit(1)
             Spacer()
-            if workspace.commitMode == .selectedFiles {
+            if let file = conflicts.first {
+                Button("Resolve…") { sheet = .resolve(file) }
+                    .buttonStyle(StudioButton(kind: .primary)).disabled(workspace.activity != nil)
+            } else if workspace.commitMode == .selectedFiles {
                 Button("Git Index") {
                     handle(.commit)
                     workspace.setCommitMode(.index)
@@ -500,18 +514,20 @@ struct RepositoryView<ProjectTabs: View>: View {
                 .buttonStyle(StudioButton())
                 .disabled(workspace.activity != nil)
             }
-            Button("Continue") { workspace.finish(operation, abort: false) }
-                .buttonStyle(StudioButton())
-                .disabled(workspace.activity != nil || conflicts)
-            Button("Abort…") {
-                confirmation = Confirmation(title: "Cancel \(operation.name)?",
-                    message: "Git will try to restore the working tree to its state before the operation. Conflict resolutions will be lost.",
-                    button: "Cancel Operation", destructive: true) {
-                    workspace.finish(operation, abort: true)
+            if let operation {
+                Button("Continue") { workspace.finish(operation, abort: false) }
+                    .buttonStyle(StudioButton())
+                    .disabled(workspace.activity != nil || !conflicts.isEmpty)
+                Button("Abort…") {
+                    confirmation = Confirmation(title: "Cancel \(operation.name)?",
+                        message: "Git will try to restore the working tree to its state before the operation. Conflict resolutions will be lost.",
+                        button: "Cancel Operation", destructive: true) {
+                        workspace.finish(operation, abort: true)
+                    }
                 }
+                .buttonStyle(StudioButton())
+                .disabled(workspace.activity != nil)
             }
-            .buttonStyle(StudioButton())
-            .disabled(workspace.activity != nil)
         }
         .padding(.horizontal, 10)
         .frame(height: 38)
@@ -692,13 +708,11 @@ struct RepositoryView<ProjectTabs: View>: View {
             }
             .frame(minHeight: 95, idealHeight: 250, maxHeight: .infinity)
             VStack(alignment: .leading, spacing: 6) {
-                if workspace.canEnableAmend {
-                    Toggle("Amend", isOn: Binding(
-                        get: { workspace.amend }, set: workspace.updateAmend
-                    ))
-                    .font(.system(size: 11))
-                    .disabled(workspace.activity != nil && !workspace.isUpdatingIndex)
-                }
+                Toggle("Amend", isOn: Binding(
+                    get: { workspace.amend }, set: workspace.updateAmend
+                ))
+                .font(.system(size: 11))
+                .disabled(!workspace.canEnableAmend || (workspace.activity != nil && !workspace.isUpdatingIndex))
                 CommitMessageEditor(
                     text: $workspace.commitMessage,
                     focusRequest: commitFocusRequest == handledCommitFocus ? 0 : commitFocusRequest,
@@ -707,14 +721,13 @@ struct RepositoryView<ProjectTabs: View>: View {
                 .frame(minHeight: 42, maxHeight: .infinity)
                 HStack(spacing: 5) {
                     Button(workspace.amend ? "Amend" : "Commit") { workspace.commit() }
-                        .buttonStyle(StudioButton(kind: .primary, keepsEnabledAppearance: workspace.isUpdatingIndex && workspace.canCommitWhenIdle))
+                        .buttonStyle(StudioButton(kind: .primary, keepsEnabledAppearance: workspace.canCommitWhenIdle))
                         .keyboardShortcut(GitKeymap.createCommit)
                         .workbenchHint(workspace.amend ? "Amend Last Commit" : "Create Commit",
                                        shortcut: GitKeymap.createCommit)
                         .disabled(!workspace.canCommit)
                     Button("Commit and Push…") { workspace.commit(pushAfter: true) }
-                        .buttonStyle(StudioButton(keepsEnabledAppearance: workspace.isUpdatingIndex &&
-                                                  workspace.canCommitWhenIdle && workspace.status?.branch != nil))
+                        .buttonStyle(StudioButton(keepsEnabledAppearance: workspace.canCommitWhenIdle && workspace.status?.branch != nil))
                         .disabled(!workspace.canCommit || workspace.status?.branch == nil)
                         .workbenchHint("Create a commit and open the push preview", shortcut: GitKeymap.commitAndPush)
                     Spacer(minLength: 0)
@@ -810,9 +823,10 @@ struct RepositoryView<ProjectTabs: View>: View {
         let all = count > 0 && count == eligible.count
         let title = "\(inclusionAction(all)) · \(label)"
         return FileCheckbox(state: all ? .on : (count == 0 ? .off : .mixed),
-                            label: title, enabled: !eligible.isEmpty && workspace.activity == nil) {
+                            label: title, enabled: !eligible.isEmpty, busy: workspace.activity != nil) {
             workspace.setIncluded(eligible, included: $0)
         }
+        .allowsHitTesting(workspace.activity == nil)
     }
 
     private func inclusionAction(_ included: Bool) -> String {
@@ -822,10 +836,10 @@ struct RepositoryView<ProjectTabs: View>: View {
     private func indexCheckbox(_ files: [GitFile], indexed: Bool, label: String) -> some View {
         let action = indexed ? "Unstage" : "Stage"
         return FileCheckbox(state: indexed ? .on : .off, label: "\(action) · \(label)",
-                            enabled: workspace.activity == nil || workspace.isUpdatingIndex) { value in
+                            enabled: true, busy: workspace.activity != nil) { value in
             if value != indexed && workspace.activity == nil { workspace.stage(files, undo: !value) }
         }
-        .allowsHitTesting(!workspace.isUpdatingIndex)
+        .allowsHitTesting(workspace.activity == nil)
     }
 
     private func fileRow(_ file: GitFile, context: GitPatchContext, change: GitChange?) -> some View {
@@ -842,9 +856,10 @@ struct RepositoryView<ProjectTabs: View>: View {
             if let included {
                 let title = "\(inclusionAction(included)) · \(file.name)"
                 FileCheckbox(state: included ? .on : .off, label: title,
-                             enabled: file.unstaged != .conflicted && workspace.activity == nil) {
+                             enabled: file.unstaged != .conflicted, busy: workspace.activity != nil) {
                     workspace.setIncluded([file], included: $0)
                 }
+                .allowsHitTesting(workspace.activity == nil)
                 .padding(.leading, checkboxIndent)
             } else if let indexed {
                 indexCheckbox([file], indexed: indexed, label: file.name)
@@ -886,6 +901,9 @@ struct RepositoryView<ProjectTabs: View>: View {
         }
         .workbenchRowBackground(selected: selected)
         .contextMenu {
+            if file.unstaged == .conflicted {
+                Button("Resolve Conflict…") { sheet = .resolve(file) }.disabled(workspace.activity != nil)
+            }
             Button("Show Diff") {
                 workspace.preview(file, context)
                 diffFocusRequest &+= 1
@@ -1121,7 +1139,7 @@ struct RepositoryView<ProjectTabs: View>: View {
     }
 
     private var canPush: Bool {
-        canPushWhenIdle && workspace.activity == nil && !loadingRemotes
+        canPushWhenIdle && workspace.activity == nil && !preparingPush
     }
 
     private var canPushWhenIdle: Bool {
@@ -1435,18 +1453,26 @@ struct RepositoryView<ProjectTabs: View>: View {
 
     private func preparePush() {
         guard let git = workspace.git, let status = workspace.status, let branch = status.branch,
-              workspace.activity == nil, let head = status.head, !loadingRemotes else { return }
-        let destination = PushDestination(branch: branch, upstream: status.upstream, head: head)
-        if destination.upstream != nil {
-            sheet = .push(destination, [])
-            return
-        }
-        loadingRemotes = true
+              workspace.activity == nil, let head = status.head, !preparingPush else { return }
+        preparingPush = true
         syncTask = Task {
-            defer { loadingRemotes = false }
+            defer { preparingPush = false }
             do {
-                let remotes = try await git.remotes()
+                let remotes = status.upstream == nil ? try await git.remotes() : []
                 try Task.checkCancellation()
+                let remote = remotes.contains("origin") ? "origin" : remotes.first
+                var initial: Result<GitPushPreview, Error>?
+                if status.upstream != nil || remote != nil {
+                    do {
+                        initial = .success(try await git.pushPreview(branch: branch, head: head,
+                                                                    upstream: status.upstream, remote: remote))
+                    } catch { initial = .failure(error) }
+                }
+                try Task.checkCancellation()
+                guard workspace.git?.root == git.root, workspace.status?.head == head,
+                      workspace.status?.branch == branch, workspace.status?.upstream == status.upstream,
+                      workspace.activity == nil, sheet == nil else { return }
+                let destination = PushDestination(branch: branch, upstream: status.upstream, head: head, initial: initial)
                 sheet = .push(destination, remotes)
             } catch is CancellationError {
             } catch {
@@ -1497,10 +1523,11 @@ private struct FileCheckbox: View {
     let state: NSControl.StateValue
     let label: String
     let enabled: Bool
+    let busy: Bool
     let onToggle: (Bool) -> Void
 
     var body: some View {
-        NativeFileCheckbox(state: state, label: label, enabled: enabled, onToggle: onToggle)
+        NativeFileCheckbox(state: state, label: label, enabled: enabled, busy: busy, onToggle: onToggle)
             .frame(width: 22, height: 24)
     }
 }
@@ -1509,6 +1536,7 @@ private struct NativeFileCheckbox: NSViewRepresentable {
     let state: NSControl.StateValue
     let label: String
     let enabled: Bool
+    let busy: Bool
     let onToggle: (Bool) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -1522,9 +1550,9 @@ private struct NativeFileCheckbox: NSViewRepresentable {
 
     func updateNSView(_ button: NSButton, context: Context) {
         context.coordinator.state = state
-        context.coordinator.onToggle = onToggle
-        button.state = state
-        button.isEnabled = enabled
+        context.coordinator.onToggle = busy ? nil : onToggle
+        if button.state != state { button.state = state }
+        if button.isEnabled != enabled { button.isEnabled = enabled }
         button.setAccessibilityLabel(label)
     }
 
@@ -1534,10 +1562,11 @@ private struct NativeFileCheckbox: NSViewRepresentable {
         var onToggle: ((Bool) -> Void)?
 
         @objc func toggle(_ sender: NSButton) {
+            guard let onToggle else { sender.state = state; return }
             let included = state != .on
             state = included ? .on : .off
             sender.state = state
-            onToggle?(included)
+            onToggle(included)
         }
     }
 }

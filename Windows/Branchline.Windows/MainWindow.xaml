@@ -143,8 +143,9 @@
                     </TextBlock>
                   </Grid>
                   <StackPanel x:Name="OperationControls" Visibility="Collapsed" Orientation="Horizontal" Margin="0,8,0,0">
-                    <Button Style="{StaticResource Outlined}" Click="ContinueGit" Content="Continue"/>
-                    <Button Click="AbortGit" Content="Abort…" Margin="4,0,0,0"/>
+                    <Button x:Name="ResolveButton" Style="{StaticResource Outlined}" Click="ResolveGit" Content="Resolve…" Visibility="Collapsed"/>
+                    <Button x:Name="ContinueButton" Style="{StaticResource Outlined}" Click="ContinueGit" Content="Continue"/>
+                    <Button x:Name="AbortButton" Click="AbortGit" Content="Abort…" Margin="4,0,0,0"/>
                     <TextBlock x:Name="OperationLabel" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Margin="0,8,0,0">

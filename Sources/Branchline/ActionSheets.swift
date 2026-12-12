@@ -58,7 +58,7 @@ struct PushSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var selectedRemote: String?
-    @State private var result: Result<GitPushPreview, Error>?
+    @State var result: Result<GitPushPreview, Error>?
 
     private var remote: String? { selectedRemote ?? (remotes.contains("origin") ? "origin" : remotes.first) }
     private var target: String? { upstream ?? remote.map { "\($0)/\(branch)" } }
@@ -106,7 +106,7 @@ struct PushSheet: View {
         .foregroundStyle(Palette.text)
         .background(Palette.panel)
         .task(id: target) {
-            guard target != nil else { return }
+            guard target != nil, result == nil else { return }
             do {
                 let preview = try await load(upstream == nil ? remote : nil)
                 try Task.checkCancellation()

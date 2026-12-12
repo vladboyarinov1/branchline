@@ -9,6 +9,8 @@ struct RepositoryChanges: Sendable {
     private(set) var allWorkingPatches = false
     private var paths: Set<String> = []
 
+    static var metadataOnly: Self { Self(metadataChanged: true) }
+
     static var everything: Self {
         var changes = Self()
         changes.metadataChanged = true
