@@ -8,6 +8,7 @@ namespace Branchline.Windows;
 
 internal sealed class WorkspaceState(GitRepository repository)
 {
+    internal Stack<List<DeletedProjectFile>> Deletions { get; } = new();
     internal GitRepository Git { get; } = repository;
     internal RepositoryStatus? Status { get; set; }
     internal string Draft { get; set; } = "";

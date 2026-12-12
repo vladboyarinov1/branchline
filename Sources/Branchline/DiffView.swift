@@ -66,6 +66,29 @@ struct DiffView: View {
     }
 
     var body: some View {
+        if ImagePair.supports(focus.file.path) {
+            VStack(spacing: 0) {
+                HStack {
+                    Text(focus.file.path).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    if let nav = fileNavigation {
+                        Button(action: nav.previous) { Image(systemName: "arrow.left") }.disabled(nav.index == 0)
+                        Text("\(nav.index + 1) / \(nav.count)")
+                        Button(action: nav.next) { Image(systemName: "arrow.right") }.disabled(nav.index + 1 >= nav.count)
+                    }
+                }.padding(9)
+                DiffColumnsLayout(canResize: true, colors: .islandsDark) { width in
+                    HStack(spacing: 0) {
+                        ImagePane(image: source?.images?.before, label: oldLabel).frame(width: width)
+                        Divider()
+                        ImagePane(image: source?.images?.after, label: newLabel)
+                    }.opacity(source == nil ? 0 : 1)
+                }
+            }
+        } else { textDiff }
+    }
+
+    @ViewBuilder private var textDiff: some View {
         let colors = DiffColors.islandsDark
         let target = DiffPreviewTarget(focus: focus, oldLabel: oldLabel, newLabel: newLabel)
         let current = preview?.target.key == target.key
@@ -960,6 +983,7 @@ private struct DiffPreview {
 }
 
 struct DiffSource: Sendable {
+    var images: ImagePair?
     let patch: String
     fileprivate let document: DiffDocument
 

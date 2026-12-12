@@ -71,6 +71,20 @@ public partial class BranchComparisonWindow : Window
         var token = activeRead.Token;
         try
         {
+            if (PictureView.Supports(file.File.Path))
+            {
+                var left = await PictureView.LoadAsync(git, file.File.OriginalPath ?? file.File.Path, comparison.Head, token);
+                var right = await PictureView.LoadAsync(git, file.File.Path, comparison.Target, token);
+                token.ThrowIfCancellationRequested();
+                patch = null;
+                SetRows([]);
+                DiffPath = file.File.Path;
+                FileNameLabel.Text = file.Display;
+                FileNameLabel.ToolTip = file.Hint;
+                Pictures.Show(left, right, comparison.CurrentName, comparison.TargetName);
+                return;
+            }
+            Pictures.Clear();
             var value = await git.ComparisonDiffAsync(comparison, file.File, token);
             var unified = Unified;
             var parsed = await Task.Run(() => PatchDisplay.Parse(value, unified), token);

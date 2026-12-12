@@ -773,6 +773,25 @@ struct RepositoryView<ProjectTabs: View>: View {
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             }
             .padding(.trailing, WorkbenchLayout.panelInset / 2)
+            .contextMenu {
+                if case .working = context {
+                    Button("Include All in Commit") { workspace.setIncluded(files, included: true) }
+                    Button("Exclude All from Commit") { workspace.setIncluded(files, included: false) }
+                } else {
+                    Button(context == .staged ? "Unstage All" : "Stage All") {
+                        workspace.stage(files.filter { $0.unstaged != .conflicted }, undo: context == .staged)
+                    }
+                }
+                Button("Copy Paths") { workspace.copy(files.map(\.path).joined(separator: "\n")) }
+                Divider()
+                let candidates = files.filter(\.canRemoveFromDisk)
+                Button("Delete Files…", role: .destructive) {
+                    let count = candidates.count
+                    confirmation = Confirmation(title: "Move \(count) \(count == 1 ? "file" : "files") from \(title) to Trash?",
+                        message: "Includes unchecked files. Staged content stays in the index. Use ⌘Z to restore.",
+                        button: "Move to Trash", destructive: true) { workspace.trashGroup(candidates) }
+                }.disabled(candidates.isEmpty || workspace.activity != nil)
+            }
             if expanded {
                 ForEach(files) { file in
                     fileRow(file, context: context, change: group == .staged ? file.staged : (file.unstaged ?? file.staged))
@@ -833,12 +852,17 @@ struct RepositoryView<ProjectTabs: View>: View {
                 if context.isWorkingFile { changesFocused = true }
             } label: {
                 HStack(spacing: 6) {
-                    FileTypeIcon(name: file.name)
+                    FileTypeIcon(name: file.name).saturation(change == .deleted ? 0 : 1)
                     Text(file.name)
+                        .foregroundStyle(change == .deleted ? Palette.muted : Palette.text)
                         .font(.system(size: 12, weight: selected ? .semibold : .regular))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .layoutPriority(1)
+                    if change == .deleted {
+                        Image(systemName: "xmark").font(.system(size: 8, weight: .medium))
+                            .foregroundStyle(Palette.muted).accessibilityHidden(true)
+                    }
                     if !file.directory.isEmpty && file.directory != "." {
                         Text(file.directory)
                             .font(.system(size: 10))
@@ -903,7 +927,11 @@ struct RepositoryView<ProjectTabs: View>: View {
     private var patchPane: some View {
         VStack(spacing: 0) {
             if projectVisible, let project = workspace.projectFiles, let path = project.previewPath {
-                ProjectFilePreview(model: project, path: path, revision: project.previewRevision)
+                if ImagePair.supports(path) {
+                    ProjectPicture(root: project.root, path: path).id(path + String(describing: project.previewRevision))
+                } else {
+                    ProjectFilePreview(model: project, path: path, revision: project.previewRevision)
+                }
             } else if let focus = workspace.focus {
                 let labels = workspace.patchLabels
                 DiffView(focus: focus, source: workspace.diffSource, oldLabel: labels.0, newLabel: labels.1,

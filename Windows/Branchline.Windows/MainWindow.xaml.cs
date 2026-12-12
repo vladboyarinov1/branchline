@@ -432,7 +432,8 @@ public partial class MainWindow : Window
                 regular, new(0), check, group.Any(file => !file.IsConflicted), name, name));
             foreach (var file in group)
             {
-                var tone = file.IsConflicted || file.Index == 'D' || file.Worktree == 'D' ? red : file.IsUntracked || file.Index == 'A' ? green : blue;
+                var deleted = name == "Staged" ? file.Index == 'D' : file.Worktree == 'D' || file.Index == 'D' && file.Worktree == '.';
+                var tone = deleted ? (Brush)FindResource("Muted") : file.IsConflicted ? red : file.IsUntracked || file.Index == 'A' ? green : blue;
                 rows.Add(new(file, Path.GetFileName(file.Path), Path.GetDirectoryName(file.Path) ?? "",
                     FileKinds.Badge(file.Path), tone, new(16, 0, 0, 0), isIncluded(file),
                     !file.IsConflicted, file.Path, name));
@@ -475,6 +476,12 @@ public partial class MainWindow : Window
     private async void ToggleInclusion(object sender, RoutedEventArgs e)
     {
         if (active is not { } target || sender is not CheckBox { DataContext: ChangeRow row }) return;
+        await ToggleGroupAsync(target, row);
+    }
+
+    private async Task ToggleGroupAsync(WorkspaceState target, ChangeRow row)
+    {
+        if (!ReferenceEquals(target, active)) return;
         var candidates = row.File is { } one ? [one] :
             (ChangesList.ItemsSource as IEnumerable<ChangeRow>)?.Where(r => r.Group == row.Group && r.File is not null && r.CanInclude)
                 .Select(r => r.File!).ToArray() ?? [];
@@ -525,6 +532,24 @@ public partial class MainWindow : Window
         var token = Restart(ref previewRequest);
         try
         {
+            if (PictureView.Supports(change.Path))
+            {
+                string beforeRef = source switch { DiffSource.Unstaged => "", DiffSource.Commit => revision + "^1", _ => "HEAD" };
+                string? afterRef = source switch { DiffSource.Staged => "", DiffSource.Commit => revision, _ => null };
+                var before = await PictureView.LoadAsync(target.Git, source == DiffSource.Unstaged ? change.Path : change.OriginalPath ?? change.Path, beforeRef, token);
+                var after = await PictureView.LoadAsync(target.Git, change.Path, afterRef, token);
+                token.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(target, active)) return;
+                currentFile = change;
+                currentSource = source;
+                currentPatch = null;
+                target.Preview = null;
+                SetPatchRows([], true);
+                ShowDiffTitle(change, source, revision);
+                PatchControls.Visibility = Visibility.Collapsed;
+                Pictures.Show(before, after, BeforeLabel.Text, AfterLabel.Text);
+                return;
+            }
             var patch = await target.Git.DiffAsync(change, source, revision, token);
             var unified = IsUnified;
             var rows = patch == currentPatch ? null : await Task.Run(() => PatchDisplay.Parse(patch, unified), token);
@@ -555,6 +580,8 @@ public partial class MainWindow : Window
 
     private void ShowDiffTitle(FileChange change, DiffSource source, string? revision)
     {
+        Pictures.Clear();
+        PatchControls.Visibility = Visibility.Visible;
         DiffFileName = change.Path;
         DiffTitle.Text = change.Path;
         DiffTitle.ToolTip = change.Path;
@@ -569,6 +596,8 @@ public partial class MainWindow : Window
     private void SetDiffEmpty(string text)
     {
         DiffRows.ItemsSource = null;
+        Pictures.Clear();
+        PatchControls.Visibility = Visibility.Visible;
         DiffFileName = "";
         beforeCodeWidth = afterCodeWidth = 0;
         UpdateDiffWidth();
@@ -969,6 +998,38 @@ public partial class MainWindow : Window
             AddCommitParityItems(menu, historyProject, commit);
             row.ContextMenu = menu;
         }
+        else if (list == ChangesList && row.DataContext is ChangeRow { File: null } group && active is { } project)
+        {
+            var files = ChangesList.Items.OfType<ChangeRow>().Where(r => r.Group == group.Group && r.File != null).Select(r => r.File!).ToArray();
+            var candidates = files.Where(f => !f.IsConflicted && f.Worktree != 'D' && !(f.Index == 'D' && f.Worktree == '.')).ToArray();
+            var toggle = new MenuItem { Header = project.IndexMode ? (group.Group == "Staged" ? "Unstage All" : "Stage All")
+                : group.Included == true ? "Exclude All from Commit" : "Include All in Commit", IsEnabled = group.CanInclude };
+            toggle.Click += async (_, _) => await ToggleGroupAsync(project, group);
+            var copy = new MenuItem { Header = "Copy Paths" };
+            copy.Click += (_, _) => Clipboard.SetText(string.Join(Environment.NewLine, files.Select(f => f.Path)));
+            var remove = new MenuItem { Header = "Delete Files…", IsEnabled = candidates.Length > 0 && operation == null };
+            remove.Click += async (_, _) =>
+            {
+                if (!ConfirmAction("Delete Files", $"Delete {candidates.Length} file(s) from {group.Group}? Includes unchecked files. Staged content stays in the index. Use Ctrl+Z to restore.", "Delete Files")) return;
+                if (!ReferenceEquals(project, active) || !await FinishEditorAsync() || !ReferenceEquals(project, active)) return;
+                if (await MutateAsync(async token =>
+                {
+                    var current = (await project.Git.StatusAsync(token)).Files.ToHashSet();
+                    if (!candidates.All(current.Contains)) throw new IOException("Files changed. Refresh and try again.");
+                    var batch = new List<DeletedProjectFile>();
+                    try
+                    {
+                        foreach (var item in candidates)
+                        {
+                            batch.Add(await ProjectActions.MoveToTrashAsync(project.Git.Root, item.Path, token));
+                            project.Included.Remove(item.Path);
+                        }
+                    }
+                    finally { if (batch.Count > 0) project.Deletions.Push(batch); }
+                })) SetStatus("Files deleted. Ctrl+Z to restore.");
+            };
+            row.ContextMenu = new ContextMenu { Items = { toggle, copy, new Separator(), remove } };
+        }
         else if (list == ChangesList && row.DataContext is ChangeRow { File: { } file } && active is { } changeProject)
         {
             var edit = new MenuItem { Header = "Edit working copy" };
@@ -990,13 +1051,26 @@ public partial class MainWindow : Window
     {
         if (!ReferenceEquals(target, active) || file.Worktree == 'D' || !await FinishEditorAsync()) return;
         if (!ReferenceEquals(target, active)) return;
-        if (await MutateAsync(token => ProjectActions.MoveToTrashAsync(target.Git.Root, file.Path, token)))
+        if (await MutateAsync(async token => target.Deletions.Push([await ProjectActions.MoveToTrashAsync(target.Git.Root, file.Path, token)])))
             SetStatus($"Deleted {Path.GetFileName(file.Path)}. Ctrl+Z to restore.");
     }
 
     private async Task UndoDeletionAsync(WorkspaceState target)
     {
         if (!ReferenceEquals(target, active)) return;
+        if (target.Deletions.TryPeek(out var batch))
+        {
+            if (await MutateAsync(async token =>
+            {
+                while (batch.Count > 0)
+                {
+                    await ProjectActions.RestoreAsync(batch[^1], token);
+                    batch.RemoveAt(batch.Count - 1);
+                }
+                target.Deletions.Pop();
+            })) SetStatus("Restored deleted files.");
+            return;
+        }
         DeletedProjectFile? deleted = null;
         if (await MutateAsync(async token =>
         {
@@ -1293,6 +1367,23 @@ public partial class MainWindow : Window
             string full = Path.GetFullPath(path, target.Git.Root);
             if (string.Equals(fileBuffer?.Path, full, StringComparison.OrdinalIgnoreCase)) return;
             if (!SafeWorkingPath(target.Git.Root, full)) throw new IOException("The selected file is outside the working tree or is a link.");
+            if (PictureView.Supports(path))
+            {
+                var picture = await PictureView.LoadAsync(target.Git, path, null, CancellationToken.None);
+                if (version != editorVersion || !ReferenceEquals(target, active)) return;
+                if (editorDirty && !await SaveCurrentAsync()) return;
+                if (version != editorVersion || !ReferenceEquals(target, active)) return;
+                Cancel(ref previewRequest);
+                fileBuffer = null;
+                Editor.Clear();
+                EditorTitle.Text = Path.GetRelativePath(target.Git.Root, full);
+                EditorSaveButton.Visibility = Visibility.Collapsed;
+                Editor.Visibility = Visibility.Collapsed;
+                ProjectPicture.Show(null, picture, null, Path.GetFileName(path));
+                EditorPanel.Visibility = Visibility.Visible;
+                DiffPanel.Visibility = Visibility.Collapsed;
+                return;
+            }
             bool readOnly = new FileInfo(full).Length > FileBuffer.Limit;
             var buffer = readOnly ? null : await FileBuffer.LoadAsync(full);
             var text = buffer?.BaseText ?? await FileBuffer.PreviewLargeFileAsync(full);
@@ -1302,6 +1393,8 @@ public partial class MainWindow : Window
                 if (!await SaveCurrentAsync() || version != editorVersion || !ReferenceEquals(target, active)) return;
             }
             Cancel(ref previewRequest);
+            ProjectPicture.Clear();
+            Editor.Visibility = Visibility.Visible;
             fileBuffer = buffer;
             editorLoading = true;
             Editor.IsReadOnly = readOnly;
@@ -1318,7 +1411,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { if (version == editorVersion) ShowError(ex); }
     }
 
-    private static bool SafeWorkingPath(string root, string full)
+    internal static bool SafeWorkingPath(string root, string full)
     {
         string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
         if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return false;
@@ -1385,6 +1478,7 @@ public partial class MainWindow : Window
         }
         fileBuffer = null;
         editorDirty = false;
+        ProjectPicture.Clear();
         EditorPanel.Visibility = Visibility.Collapsed;
         DiffPanel.Visibility = active is not null ? Visibility.Visible : Visibility.Collapsed;
         if (Editor.Text.Length > 0) Editor.Clear();
@@ -1816,6 +1910,11 @@ public partial class MainWindow : Window
             double previousWidth = Width, previousHeight = Height;
             Width = MinWidth;
             Height = MinHeight;
+            var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+            var svg = Encoding.UTF8.GetBytes("""<svg xmlns="http://www.w3.org/2000/svg" width="12" height="8"><rect width="12" height="8" fill="red"/></svg>""");
+            if (await Task.Run(() => PictureView.Decode(png, "pixel.png") == null || PictureView.Decode(svg, "logo.svg") == null ||
+                PictureView.Decode("<svg><script/></svg>"u8.ToArray(), "unsafe.svg") != null))
+                throw new InvalidOperationException("Image preview failed.");
             ReleaseUpdateButton.Visibility = Visibility.Visible;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             if (screenshot is not null) CaptureSmokeWindow(Path.ChangeExtension(screenshot, ".compact.png"));

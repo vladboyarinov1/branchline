@@ -17,6 +17,11 @@ try
     var unborn = await repo.StatusAsync();
     Check(unborn is { Branch: "main", Head: null, IsUnborn: true }, "new repository status");
     Check((await repo.HistoryAsync("HEAD", 0, 128)).Count == 0, "new repository history");
+    byte[] binary = [0, 0xff, 0x80, 10, 0];
+    await File.WriteAllBytesAsync(Path.Combine(root, "photo.png"), binary);
+    await Git(root, "add", "photo.png");
+    Check((await repo.ImageBlobAsync("", "photo.png"))!.SequenceEqual(binary), "binary blob preserves non-UTF8 bytes");
+    await Git(root, "rm", "-f", "photo.png");
     var name = "space [literal] ü.txt";
     var stagedName = "other.txt";
     await File.WriteAllTextAsync(Path.Combine(root, name), "start\n");

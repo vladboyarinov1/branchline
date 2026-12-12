@@ -7,7 +7,11 @@ using Branchline.Core;
 namespace Branchline.Windows;
 
 public sealed record ChangeRow(FileChange? File, string Title, string Detail, string Type,
-    Brush Tone, Thickness Indent, bool? Included, bool CanInclude, string Hint, string? Group = null);
+    Brush Tone, Thickness Indent, bool? Included, bool CanInclude, string Hint, string? Group = null)
+{
+    public Visibility DeletedMark => File is not null && (Group == "Staged" ? File.Index == 'D' :
+        File.Worktree == 'D' || File.Index == 'D' && File.Worktree == '.') ? Visibility.Visible : Visibility.Collapsed;
+}
 
 public sealed record BranchRow(string Title, GitRef? Reference, string? Revision, bool IsFavorite = false)
 {

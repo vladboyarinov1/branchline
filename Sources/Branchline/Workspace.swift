@@ -126,7 +126,7 @@ final class Workspace {
     private(set) var notice: GitNotice?
     private(set) var feedback: String?
     private(set) var activity: String?
-    private var trashedFiles: [TrashedWorktreeFile] = []
+    private var trashedFiles: [[TrashedWorktreeFile]] = []
     enum NetworkOperation: String {
         case fetch = "Fetch"
         case push = "Push"
@@ -615,7 +615,7 @@ final class Workspace {
             let trashed = try await Task.detached(priority: .utility) {
                 try TrashedWorktreeFile.moveToTrash(root: git.root, path: file.path)
             }.value
-            self.trashedFiles.append(trashed)
+            self.trashedFiles.append([trashed])
             if self.includedPaths.remove(file.path) != nil { self.saveCommitSelection() }
             self.projectFiles?.refresh()
         }
@@ -623,21 +623,49 @@ final class Workspace {
 
     var canUndoFileDeletion: Bool { !trashedFiles.isEmpty && activity == nil }
 
+    func trashGroup(_ files: [GitFile]) {
+        guard !files.isEmpty, activity == nil, files.allSatisfy(\.canRemoveFromDisk) else { return }
+        guard !files.contains(where: { projectFiles?.pendingEditor(at: $0.path) != nil }) else {
+            report("Couldn't delete files", TrashedWorktreeFile.RecoveryError.unsavedChanges)
+            return
+        }
+        perform("Couldn't delete all files", success: "Moved to Trash · ⌘Z to undo",
+                activityLabel: "Moving files to Trash") { git in
+            let current = Set(try await git.status().files)
+            guard files.allSatisfy(current.contains) else { throw WorktreeFileError.changed }
+            var batch: [TrashedWorktreeFile] = []
+            defer {
+                if !batch.isEmpty {
+                    self.trashedFiles.append(batch)
+                    self.includedPaths.subtract(batch.map(\.path))
+                    self.saveCommitSelection()
+                    self.projectFiles?.refresh()
+                }
+            }
+            for file in files {
+                let item = try await Task.detached(priority: .utility) {
+                    try TrashedWorktreeFile.moveToTrash(root: git.root, path: file.path)
+                }.value
+                batch.append(item)
+            }
+        }
+    }
+
     func undoFileDeletion() {
-        guard canUndoFileDeletion, let trashed = trashedFiles.last else { return }
-        var changes = RepositoryChanges()
-        changes.include(trashed.path)
-        let name = (trashed.path as NSString).lastPathComponent
-        perform("Couldn't restore “\(name)”", success: "Restored \(name)",
-                activityLabel: "Restoring file", changes: changes) { git in
-            do {
-                try await Task.detached(priority: .utility) { try trashed.restore(in: git.root) }.value
-            } catch TrashedWorktreeFile.RecoveryError.missingItem {
-                self.trashedFiles.removeLast()
-                throw TrashedWorktreeFile.RecoveryError.missingItem
+        guard canUndoFileDeletion, let batch = trashedFiles.last else { return }
+        perform("Couldn't restore all files", success: "Restored from Trash",
+                activityLabel: "Restoring files") { git in
+            var remaining: [TrashedWorktreeFile] = []
+            var failure: Error?
+            for item in batch {
+                do { try await Task.detached(priority: .utility) { try item.restore(in: git.root) }.value }
+                catch TrashedWorktreeFile.RecoveryError.missingItem { failure = TrashedWorktreeFile.RecoveryError.missingItem }
+                catch { remaining.append(item); failure = error }
             }
             self.trashedFiles.removeLast()
+            if !remaining.isEmpty { self.trashedFiles.append(remaining) }
             self.projectFiles?.refresh()
+            if let failure { throw failure }
         }
     }
 
@@ -896,7 +924,7 @@ final class Workspace {
                 let result = try await readDiff(target, in: git)
                 try Task.checkCancellation()
                 guard isCurrentPreview(target.id, request: request, at: git.root) else { return }
-                if patch != result.patch { diffSource = result }
+                if result.images != nil || patch != result.patch { diffSource = result }
             } catch is CancellationError {
             } catch {
                 guard !Task.isCancelled, isCurrentPreview(target.id, request: request, at: git.root) else { return }
@@ -907,6 +935,11 @@ final class Workspace {
     }
 
     private func readDiff(_ target: FileFocus, in git: Git) async throws -> DiffSource {
+        if ImagePair.supports(target.file.path) {
+            var result = await DiffSource.parse("")
+            result.images = await ImagePair.load(target, git: git)
+            return result
+        }
         let patch = try await git.patch(target.file, context: target.context)
         try Task.checkCancellation()
         if let diffSource, diffSource.patch == patch { return diffSource }

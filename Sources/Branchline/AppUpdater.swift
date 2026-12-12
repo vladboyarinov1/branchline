@@ -7,6 +7,7 @@ struct ReleaseUpdate: Sendable {
     let version: String
     let archive: URL
     let sha256: String
+    var size: Int64? = nil
 }
 
 enum ReleaseFeed {
@@ -17,7 +18,7 @@ enum ReleaseFeed {
     private static let limit = 200 * 1024 * 1024
 
     private struct Release: Decodable {
-        struct Asset: Decodable { let name: String; let digest: String? }
+        struct Asset: Decodable { let name: String; let digest: String?; let size: Int64? }
         let tag_name: String
         let assets: [Asset]
     }
@@ -28,7 +29,7 @@ enum ReleaseFeed {
         let assets: [String: Asset]
     }
 
-    private final class Redirects: NSObject, URLSessionTaskDelegate {
+    private class Redirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
             guard request.url.map(ReleaseFeed.allowed) == true else {
@@ -72,7 +73,7 @@ enum ReleaseFeed {
               record.sha256.utf8.count == 64, record.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
               release.assets.first(where: { $0.name == name })?.digest == "sha256:\(record.sha256)",
               let url = URL(string: prefix + name) else { throw UpdateError.verification }
-        return ReleaseUpdate(version: version, archive: url, sha256: record.sha256)
+        return ReleaseUpdate(version: version, archive: url, sha256: record.sha256, size: release.assets.first { $0.name == name }?.size)
     }
 
     private static func json<T: Decodable>(_ request: URLRequest, limit: Int) async throws -> T {
@@ -87,8 +88,26 @@ enum ReleaseFeed {
         return try JSONDecoder().decode(T.self, from: data)
     }
 
-    static func download(_ release: ReleaseUpdate) async throws -> URL {
-        let (temporary, response) = try await session.download(from: release.archive)
+    private final class Meter: Redirects, URLSessionDownloadDelegate, @unchecked Sendable {
+        let expected: Int64
+        let report: @Sendable (Int) -> Void
+        init(_ size: Int64?, _ report: @escaping @Sendable (Int) -> Void) {
+            expected = size ?? 0
+            self.report = report
+        }
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytes: Int64,
+                        totalBytesWritten total: Int64, totalBytesExpectedToWrite length: Int64) {
+            guard total <= limit else { downloadTask.cancel(); return }
+            let size = length > 0 ? length : expected
+            if size > 0 { report(Int(min(100, total * 100 / size))) }
+        }
+    }
+
+    static func download(_ release: ReleaseUpdate, progress: @escaping @Sendable (Int) -> Void = { _ in }) async throws -> URL {
+        let meter = Meter(release.size, progress)
+        let (temporary, response) = try await session.download(from: release.archive, delegate: meter)
+        progress(100)
         do {
             try validate(response)
             let size = try temporary.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
@@ -238,11 +257,12 @@ enum MacUpdateInstallation {
 final class AppUpdateController {
     private var release: ReleaseUpdate?
     private(set) var busy = false
+    private(set) var percent = 0
     private var checking = false
     private var lastCheck = Date.distantPast
 
     var title: String? {
-        release.map { _ in busy ? "Preparing update…" : "Update Branchline" }
+        release.map { _ in busy ? (percent == 100 ? "Verifying update…" : "Downloading update · \(percent)%") : "Update Branchline" }
     }
 
     func check(interactive: Bool = false) async {
@@ -261,6 +281,7 @@ final class AppUpdateController {
 
     func install(desk: WorkspaceTabs) async {
         guard let release, !busy, let id = Bundle.main.bundleIdentifier else { return }
+        percent = 0
         busy = true
         defer { busy = false }
         let installed = Bundle.main.bundleURL.resolvingSymlinksInPath()
@@ -270,7 +291,11 @@ final class AppUpdateController {
             guard installed.pathExtension == "app", FileManager.default.isWritableFile(atPath: installed.deletingLastPathComponent().path)
                 else { throw UpdateError.installation }
             staged = try await Task.detached {
-                let archive = try await ReleaseFeed.download(release)
+                let archive = try await ReleaseFeed.download(release) { value in
+                    Task { @MainActor in
+                        if self.busy && value > self.percent { self.percent = value }
+                    }
+                }
                 return try MacUpdateInstallation.stage(archive, version: release.version, installed: installed, id: id)
             }.value
             guard !desk.tabs.contains(where: { $0.loaded?.activity != nil }) else { throw UpdateError.busy }

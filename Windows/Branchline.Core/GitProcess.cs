@@ -13,7 +13,7 @@ internal static class GitProcess
 
     internal static async Task<Result> RunAsync(string root, IReadOnlyList<string> arguments,
         CancellationToken cancellationToken, byte[]? input = null, string? index = null,
-        int limit = DefaultOutputLimit, bool write = false)
+        int limit = DefaultOutputLimit, bool write = false, Action<byte[]>? binary = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(FindExecutable())
@@ -43,7 +43,7 @@ internal static class GitProcess
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var terminate = stop.Token.Register(() => Kill(process));
-        var stdout = ReadAsync(process.StandardOutput.BaseStream, limit, stop);
+        var stdout = ReadAsync(process.StandardOutput.BaseStream, limit, stop, binary);
         var stderr = ReadAsync(process.StandardError.BaseStream, ErrorLimit, stop);
         var stdin = WriteInputAsync(process, input, stop.Token);
 
@@ -59,7 +59,7 @@ internal static class GitProcess
         return new Result(process.ExitCode, await stdout.ConfigureAwait(false), await stderr.ConfigureAwait(false));
     }
 
-    private static async Task<string> ReadAsync(Stream stream, int limit, CancellationTokenSource stop)
+    private static async Task<string> ReadAsync(Stream stream, int limit, CancellationTokenSource stop, Action<byte[]>? binary = null)
     {
         using var output = new MemoryStream(Math.Min(8_192, limit));
         var buffer = ArrayPool<byte>.Shared.Rent(16_384);
@@ -68,6 +68,7 @@ internal static class GitProcess
             while (true)
             {
                 var count = await stream.ReadAsync(buffer.AsMemory(), stop.Token).ConfigureAwait(false);
+                if (count == 0 && binary != null) { binary(output.ToArray()); return ""; }
                 if (count == 0) return Encoding.UTF8.GetString(output.GetBuffer().AsSpan(0, (int)output.Length));
                 if (output.Length + count > limit)
                 {

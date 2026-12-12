@@ -28,6 +28,10 @@ struct GitFile: Identifiable, Hashable, Sendable {
     var staged: GitChange? = nil
     var unstaged: GitChange? = nil
 
+    var canRemoveFromDisk: Bool {
+        unstaged != .conflicted && unstaged != .deleted && (staged != .deleted || unstaged != nil)
+    }
+
     var id: String { path }
     var name: String { path.split(separator: "/").last.map(String.init) ?? path }
     var directory: String { path.lastIndex(of: "/").map { String(path[..<$0]) } ?? "" }
@@ -355,6 +359,10 @@ struct Git: Sendable {
     func compare(_ ref: GitRef) async throws -> [GitFile] {
         let result = try await read(["diff", "--name-status", "-z"] + Self.diffOptions + ["--end-of-options", "HEAD", ref.fullName, "--"])
         return try Self.parseChanges(result.data)
+    }
+
+    func imageBlob(_ ref: String, _ path: String) async throws -> Data {
+        try await read(["cat-file", "blob", "--", ref + ":" + path], limit: ImagePair.limit).data
     }
 
     func patch(_ file: GitFile, context: GitPatchContext) async throws -> String {

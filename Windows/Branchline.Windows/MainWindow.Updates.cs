@@ -33,6 +33,8 @@ public partial class MainWindow
             return;
         }
         ReleaseUpdateButton.IsEnabled = false;
+        DownloadRing.StrokeDashArray = new() { 0, 40 };
+        DownloadRing.Visibility = Visibility.Visible;
         string? staged = null;
         try
         {
@@ -40,7 +42,9 @@ public partial class MainWindow
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             IProgress<int> progress = new Progress<int>(value =>
             {
-                if (!closing) SetStatus($"Downloading update · {value}%");
+                if (closing || ReleaseUpdateButton.IsEnabled) return;
+                DownloadRing.StrokeDashArray = new() { Math.PI * 10 * value / 100, 40 };
+                SetStatus(value == 100 ? "Verifying update…" : $"Downloading update · {value}%");
             });
             staged = await Task.Run(() => AppUpdater.StageAsync(release, progress, timeout.Token));
             if (closing || operation is not null) throw new InvalidOperationException("Finish the Git operation and try the update again.");
@@ -54,7 +58,7 @@ public partial class MainWindow
             ReportUpdateFailure(ex.Message);
             if (staged is not null) _ = Task.Run(() => AppUpdater.CleanStage(staged));
         }
-        finally { ReleaseUpdateButton.IsEnabled = true; }
+        finally { DownloadRing.Visibility = Visibility.Collapsed; ReleaseUpdateButton.IsEnabled = true; }
     }
 
     internal void ReportUpdateFailure(string message) => SetStatus(message);

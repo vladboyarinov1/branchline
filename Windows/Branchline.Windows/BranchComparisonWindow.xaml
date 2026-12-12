@@ -101,6 +101,7 @@
         <TextBlock Grid.Row="2" x:Name="DiffNotice" Visibility="Collapsed" IsHitTestVisible="False"
                    Margin="14" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Style="{StaticResource MutedText}" AutomationProperties.LiveSetting="Polite"/>
+      <local:PictureView x:Name="Pictures" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed"/>
       </Grid>
     </Border>
   </Grid>

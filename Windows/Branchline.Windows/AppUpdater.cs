@@ -11,7 +11,7 @@ using System.Text.Json;
 
 namespace Branchline.Windows;
 
-internal sealed record AppRelease(Version Version, Uri Archive, string Sha256);
+internal sealed record AppRelease(Version Version, Uri Archive, string Sha256, long Size);
 
 internal static class AppUpdater
 {
@@ -56,7 +56,7 @@ internal static class AppUpdater
             !githubAsset.TryGetProperty("digest", out var digest) ||
             !string.Equals(digest.GetString(), $"sha256:{sha}", StringComparison.OrdinalIgnoreCase))
             throw InvalidUpdate();
-        return new(version, new Uri(root + assetName), sha);
+        return new(version, new Uri(root + assetName), sha, githubAsset.GetProperty("size").GetInt64());
     }
 
     private static async Task<JsonDocument> ReadJsonAsync(Uri url, int limit, CancellationToken token)
@@ -118,7 +118,7 @@ internal static class AppUpdater
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 var buffer = new byte[65_536];
                 long total = 0;
-                long length = response.Content.Headers.ContentLength ?? 0;
+                long length = response.Content.Headers.ContentLength ?? release.Size;
                 int reported = -1;
                 while (true)
                 {
@@ -135,6 +135,7 @@ internal static class AppUpdater
                     throw InvalidUpdate();
             }
 
+            progress.Report(100);
             await Task.Run(() =>
             {
                 var payload = Directory.CreateDirectory(Path.Combine(stage, "payload")).FullName;

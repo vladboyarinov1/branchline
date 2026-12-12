@@ -57,11 +57,17 @@
           </Button>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
-          <Button x:Name="ReleaseUpdateButton" Click="InstallReleaseUpdate" Style="{StaticResource RailButton}" Visibility="Collapsed"
+          <Button x:Name="ReleaseUpdateButton" Padding="3" Click="InstallReleaseUpdate" Style="{StaticResource RailButton}" Visibility="Collapsed"
                   AutomationProperties.AutomationId="BranchlineReleaseUpdate"
                   ToolTip="Update Branchline" AutomationProperties.Name="Update Branchline">
-            <Path Data="M 11,2 L 11,13 M 6,8 L 11,13 L 16,8 M 4,14 L 4,19 L 18,19 L 18,14"
-                  Stroke="{StaticResource Accent}" StrokeThickness="1.7" StrokeLineJoin="Round" Width="18" Height="18" Stretch="Uniform"/>
+            <Grid Width="24" Height="24" Background="Transparent">
+              <Ellipse Fill="{StaticResource Text}" Width="18" Height="18"/>
+              <Path Data="M 12,7 L 12,16 M 8,12 L 12,16 L 16,12" Stroke="{StaticResource Panel}" StrokeThickness="1.7" StrokeLineJoin="Round"/>
+              <Ellipse x:Name="DownloadRing" Width="22" Height="22" Stroke="{StaticResource Accent}" StrokeThickness="2"
+                       RenderTransformOrigin="0.5,0.5" Visibility="Collapsed">
+                <Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform>
+              </Ellipse>
+            </Grid>
           </Button>
           <Button x:Name="TerminalButton" Click="ToggleTerminal" Style="{StaticResource RailButton}" ToolTip="Terminal (Alt+F12)" AutomationProperties.Name="Terminal">
             <Path Data="M 2,4 L 21,4 L 21,19 L 2,19 Z M 6,8 L 10,11 L 6,14 M 12,15 L 17,15" Stroke="{StaticResource Text}" StrokeThickness="1.6" Width="20" Height="16" Stretch="Uniform"/>
@@ -96,8 +102,12 @@
                         <CheckBox IsChecked="{Binding Included, Mode=OneWay}" Click="ToggleInclusion" IsEnabled="{Binding CanInclude}" AutomationProperties.Name="{Binding Title}"/>
                         <TextBlock x:Name="ChangeType" Grid.Column="1" Text="{Binding Type}" Foreground="{Binding Tone}" FontWeight="SemiBold"
                                    FontSize="10" Width="24" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <TextBlock x:Name="ChangeTitle" Grid.Column="2" Text="{Binding Title}" Foreground="{Binding Tone}" VerticalAlignment="Center"
+                        <DockPanel Grid.Column="2" HorizontalAlignment="Left">
+                          <TextBlock DockPanel.Dock="Right" Text="×" Margin="5,0,0,0" VerticalAlignment="Center"
+                              Visibility="{Binding DeletedMark}" Foreground="{StaticResource Muted}" ToolTip="Deleted"/>
+                          <TextBlock x:Name="ChangeTitle" Text="{Binding Title}" Foreground="{Binding Tone}" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding Hint}"/>
+                        </DockPanel>
                         <TextBlock Grid.Column="3" Text="{Binding Detail}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="92"
                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding Hint}"/>
                       </Grid>
@@ -195,7 +205,7 @@
               <Grid x:Name="DiffPanel">
                 <Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="28"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <DockPanel Margin="12,0">
-                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                  <StackPanel x:Name="PatchControls" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="↑" Click="PreviousHunk" ToolTip="Previous change (Shift+F7)" AutomationProperties.Name="Previous change" Width="26" Padding="0"/>
                     <Button Content="↓" Click="NextHunk" ToolTip="Next change (F7)" AutomationProperties.Name="Next change" Width="26" Padding="0"/>
                     <Button x:Name="LayoutButton" Content="Unified" Click="ToggleDiffLayout" ToolTip="Toggle side-by-side or unified diff" Margin="4,0,0,0"/>
@@ -242,6 +252,7 @@
                 </Grid>
                 <TextBlock Grid.Row="2" x:Name="DiffMessage" Style="{StaticResource MutedText}" Text="Select a file to see its diff"
                            HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                <local:PictureView x:Name="Pictures" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed"/>
               </Grid>
               <Grid x:Name="EditorPanel" Visibility="Collapsed">
                 <Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -256,6 +267,7 @@
                 <TextBox x:Name="Editor" Grid.Row="1" FontFamily="{StaticResource CodeFont}" BorderThickness="0" Background="Transparent"
                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AcceptsReturn="True" AcceptsTab="True"
                          TextChanged="EditorChanged" AutomationProperties.Name="File editor" Padding="12,8"/>
+                <local:PictureView x:Name="ProjectPicture" Grid.Row="1" Visibility="Collapsed"/>
               </Grid>
               <StackPanel x:Name="EmptyWorkspace" Background="{StaticResource Panel}" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20">
                 <TextBlock Text="Open a repository" FontWeight="SemiBold" FontSize="22" HorizontalAlignment="Center"/>

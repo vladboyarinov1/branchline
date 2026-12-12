@@ -187,6 +187,14 @@ public sealed partial class GitRepository
         return new CommitDetails(ParseCommit(fields.AsSpan(0, 7)), fields[7], await files.ConfigureAwait(false));
     }
 
+    public async Task<byte[]?> ImageBlobAsync(string revision, string path, CancellationToken token = default)
+    {
+        byte[]? data = null;
+        var result = await GitProcess.RunAsync(Root, ["cat-file", "blob", "--", revision + ":" + path],
+            token, limit: 16 * 1024 * 1024, binary: bytes => data = bytes).ConfigureAwait(false);
+        return result.ExitCode == 0 ? data : null;
+    }
+
     public async Task<string> DiffAsync(FileChange change, DiffSource source = DiffSource.Working,
         string? revision = null, CancellationToken token = default)
     {

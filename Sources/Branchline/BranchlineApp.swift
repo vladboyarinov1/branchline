@@ -359,10 +359,17 @@ struct ReleaseUpdateButton: View {
     var body: some View {
         if let title = updates.title {
             Button { Task { await updates.install(desk: desk) } } label: {
-                Group {
-                    if updates.busy { ProgressView().controlSize(.mini) }
-                    else { Image(systemName: "arrow.down.to.line").foregroundStyle(Palette.focusBorder) }
+                ZStack {
+                    Circle().fill(Palette.text).frame(width: 19, height: 19)
+                    Image(systemName: "arrow.down").font(.system(size: 12, weight: .bold)).foregroundStyle(Palette.base)
+                    if updates.busy {
+                        Circle().stroke(Palette.stroke, lineWidth: 2)
+                        Circle().trim(from: 0, to: CGFloat(updates.percent) / 100)
+                            .stroke(Palette.accent, lineWidth: 2).rotationEffect(.degrees(-90))
+                    }
                 }
+                .frame(width: 25, height: 25)
+                .contentShape(Circle())
                 .frame(width: WorkbenchLayout.controlHeight, height: WorkbenchLayout.controlHeight)
             }
             .buttonStyle(WorkbenchIconButton())
