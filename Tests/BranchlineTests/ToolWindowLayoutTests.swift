@@ -53,6 +53,73 @@ final class ToolWindowLayoutTests: XCTestCase {
     }
 
     @MainActor
+    func testWideSidebarAcrossToolsAndWindowSizes() async throws {
+        _ = NSApplication.shared
+        let root = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let workspace = Workspace()
+        try await workspace.attach(Git(root: root))
+        workspace.setFront(true)
+        defer { workspace.setFront(false) }
+        workspace.commitToolVisible = true
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: root.lastPathComponent))
+        defer { defaults.removePersistentDomain(forName: root.lastPathComponent) }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1300, height: 780),
+                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: RepositoryView(workspace: workspace) { Text("Width test") }
+            .defaultAppStorage(defaults))
+        window.contentView = host
+        func find(_ view: NSView) -> WorkbenchDivider.Handle? {
+            if let divider = view as? WorkbenchDivider.Handle,
+               divider.accessibilityLabel() == "Project and Commit width" { return divider }
+            for child in view.subviews {
+                if let result = find(child) { return result }
+            }
+            return nil
+        }
+        func settle() async throws -> WorkbenchDivider.Handle {
+            try await Task.sleep(for: .milliseconds(50))
+            host.layoutSubtreeIfNeeded()
+            return try XCTUnwrap(find(host))
+        }
+        let handle = try await settle()
+        XCTAssertGreaterThan(handle.bounds.height, 200)
+        XCTAssertEqual(handle.bounds.width, WorkbenchLayout.gutter, accuracy: 1)
+        func mouse(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 500),
+                modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        handle.mouseDown(with: try mouse(.leftMouseDown, handle.size))
+        handle.mouseDragged(with: try mouse(.leftMouseDragged, 760))
+        let live = try await settle()
+        XCTAssertEqual(live.size, 760)
+        handle.mouseUp(with: try mouse(.leftMouseUp, 760))
+        for tool in [RepositoryCommand.projectFiles, .commitTool] {
+            workspace.send(tool)
+            let current = try await settle()
+            XCTAssertEqual(current.size, 760)
+            XCTAssertEqual(workspace.activeProjectFiles != nil, tool == .projectFiles)
+        }
+        window.setContentSize(NSSize(width: 950, height: 740))
+        let small = try await settle()
+        XCTAssertLessThan(small.size, 590)
+        XCTAssertGreaterThan(small.size, 500)
+        window.setContentSize(NSSize(width: 1300, height: 780))
+        let restored = try await settle()
+        XCTAssertEqual(restored.size, 760)
+    }
+
+    func testLogColumnLimits() {
+        let log = WorkbenchColumns(width: 1400, centerMin: 300, leftMin: 154, rightMin: 210,
+                                   preferredLeft: 670, preferredRight: 380)
+        XCTAssertEqual(log.left, 670)
+        XCTAssertEqual(log.right, 380)
+        XCTAssertEqual(log.leftLimits.upperBound, 708)
+        XCTAssertEqual(log.rightLimits.upperBound, 418)
+    }
+
+    @MainActor
     func testSidebarSwitchesKeepTheEditorAtFullHeight() async throws {
         _ = NSApplication.shared
         let root = try makeRepository()

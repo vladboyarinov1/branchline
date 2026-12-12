@@ -1,8 +1,10 @@
 import AppKit
 import SwiftUI
 
-struct WorkbenchDockDivider: NSViewRepresentable {
-    let height: CGFloat
+struct WorkbenchDivider: NSViewRepresentable {
+    enum Edge { case left, right, bottom }
+    let edge: Edge
+    let size: CGFloat
     let limits: ClosedRange<CGFloat>
     let label: String
     let resize: (CGFloat, Bool) -> Void
@@ -10,40 +12,42 @@ struct WorkbenchDockDivider: NSViewRepresentable {
     func makeNSView(context: Context) -> Handle { Handle() }
 
     func updateNSView(_ view: Handle, context: Context) {
-        view.height = height
+        view.size = size
+        view.edge = edge
+        view.setAccessibilityHelp(edge == .bottom ? "Drag or use the up and down arrow keys." : "Drag or use the left and right arrow keys.")
         view.resize = resize
         view.setAccessibilityLabel(label)
-        view.setAccessibilityValue(Int(height.rounded()))
+        view.setAccessibilityValue(Int(size.rounded()))
         view.setAccessibilityMinValue(Int(limits.lowerBound.rounded()))
         view.setAccessibilityMaxValue(Int(limits.upperBound.rounded()))
     }
 
     final class Handle: NSView {
-        var height: CGFloat = 0
+        var size: CGFloat = 0
+        var edge: Edge = .bottom
         var resize: ((CGFloat, Bool) -> Void)?
-        private var drag: (startY: CGFloat, height: CGFloat)?
+        private var drag: (start: CGFloat, size: CGFloat)?
 
         init() {
             super.init(frame: .zero)
             setAccessibilityElement(true)
             setAccessibilityRole(.splitter)
-            setAccessibilityHelp("Drag the divider or use the up and down arrow keys.")
         }
 
         @available(*, unavailable)
         required init?(coder: NSCoder) { nil }
 
         override var acceptsFirstResponder: Bool { true }
-        override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeUpDown) }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: edge == .bottom ? .resizeUpDown : .resizeLeftRight) }
 
         override func mouseDown(with event: NSEvent) {
             window?.makeFirstResponder(self)
-            drag = (event.locationInWindow.y, height)
+            drag = (position(event), size)
         }
 
         override func mouseDragged(with event: NSEvent) { move(event, finished: false) }
         override func mouseUp(with event: NSEvent) {
-            if let drag, event.locationInWindow.y != drag.startY || height != drag.height {
+            if drag != nil {
                 move(event, finished: true)
             }
             drag = nil
@@ -51,8 +55,10 @@ struct WorkbenchDockDivider: NSViewRepresentable {
 
         override func keyDown(with event: NSEvent) {
             switch event.specialKey {
-            case .upArrow: _ = accessibilityPerformIncrement()
-            case .downArrow: _ = accessibilityPerformDecrement()
+            case .leftArrow where edge != .bottom: _ = adjust(by: edge == .left ? -16 : 16)
+            case .rightArrow where edge != .bottom: _ = adjust(by: edge == .left ? 16 : -16)
+            case .upArrow where edge == .bottom: _ = accessibilityPerformIncrement()
+            case .downArrow where edge == .bottom: _ = accessibilityPerformDecrement()
             default: super.keyDown(with: event)
             }
         }
@@ -62,53 +68,39 @@ struct WorkbenchDockDivider: NSViewRepresentable {
 
         private func adjust(by delta: CGFloat) -> Bool {
             guard let resize else { return false }
-            resize(height + delta, true)
+            resize(size + delta, true)
             return true
+        }
+
+        private func position(_ event: NSEvent) -> CGFloat {
+            switch edge {
+            case .left: event.locationInWindow.x
+            case .right: -event.locationInWindow.x
+            case .bottom: event.locationInWindow.y
+            }
         }
 
         private func move(_ event: NSEvent, finished: Bool) {
             guard let drag else { return }
-            resize?(drag.height + event.locationInWindow.y - drag.startY, finished)
+            resize?(drag.size + position(event) - drag.start, finished)
         }
     }
 }
 
-private enum WorkbenchPaneBounds: PreferenceKey {
-    static var defaultValue: [Anchor<CGRect>] { [] }
+// Constrain displayed sizes only. A temporarily narrow window should not erase a saved width.
+struct WorkbenchColumns {
+    let left: CGFloat
+    let right: CGFloat
+    let leftLimits: ClosedRange<CGFloat>
+    let rightLimits: ClosedRange<CGFloat>
 
-    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
-        value.append(contentsOf: nextValue())
-    }
-}
-
-extension View {
-    func measureWorkbenchPane() -> some View {
-        transformAnchorPreference(key: WorkbenchPaneBounds.self, value: .bounds) { panes, bounds in
-            panes.append(bounds)
-        }
-    }
-
-    func paintWorkbenchGutter() -> some View {
-        // Cover the native divider without replacing its resize hit target.
-        overlayPreferenceValue(WorkbenchPaneBounds.self) { panes in
-            GeometryReader { geometry in
-                let frames = panes.map { geometry[$0] }.sorted { $0.minX < $1.minX }
-                let gutters = zip(frames, frames.dropFirst()).compactMap { before, after -> CGRect? in
-                    let start = before.maxX
-                    let end = after.minX
-                    let thickness = end - start
-                    guard thickness > 0, thickness <= WorkbenchLayout.gutter else { return nil }
-                    return CGRect(x: start, y: 0, width: thickness, height: geometry.size.height)
-                }
-                ForEach(gutters.indices, id: \.self) { index in
-                    let rect = gutters[index]
-                    Palette.workbench
-                        .frame(width: rect.width, height: rect.height)
-                        .position(x: rect.midX, y: rect.midY)
-                }
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
+    init(width: CGFloat, centerMin: CGFloat, leftMin: CGFloat, rightMin: CGFloat,
+         preferredLeft: CGFloat, preferredRight: CGFloat) {
+        let gaps = (leftMin > 0 ? WorkbenchLayout.gutter : 0) + (rightMin > 0 ? WorkbenchLayout.gutter : 0)
+        let available = max(leftMin + rightMin, width - gaps - centerMin)
+        right = rightMin == 0 ? 0 : min(max(rightMin, preferredRight), available - leftMin)
+        left = leftMin == 0 ? 0 : min(max(leftMin, preferredLeft), available - right)
+        leftLimits = leftMin...max(leftMin, available - right)
+        rightLimits = rightMin...max(rightMin, available - left)
     }
 }

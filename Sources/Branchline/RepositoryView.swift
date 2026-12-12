@@ -18,6 +18,19 @@ struct RepositoryView<ProjectTabs: View>: View {
     @State private var workingReveal: FileFocus.ID?
     @State private var collapsedGroups: Set<ChangeGroup> = []
     @AppStorage("branchline.bottomDock.height") private var dockHeight = BottomDock.initialHeight
+    @AppStorage("branchline.sidebar.width") private var sidebarWidth = 276.0
+    @AppStorage("branchline.compare.branches") private var comparisonBranches = 184.0
+    @AppStorage("branchline.compare.files") private var comparisonFiles = 264.0
+    @AppStorage("branchline.log.branches") private var logBranches = 182.0
+    @AppStorage("branchline.log.files") private var logFiles = 242.0
+    private enum Column: String {
+        case sidebar = "Project and Commit"
+        case compareBranches = "Comparison branches"
+        case compareFiles = "Comparison files"
+        case branches = "Git Log branches"
+        case files = "Git Log files"
+    }
+    @State private var dragWidth: (column: Column, value: CGFloat)?
     @State private var dockDragHeight: CGFloat?
     @FocusState private var changesFocused: Bool
 
@@ -237,9 +250,9 @@ struct RepositoryView<ProjectTabs: View>: View {
             let preferredHeight = dockDragHeight ?? CGFloat(dockHeight)
             let height = dock == nil ? 0 : min(max(preferredHeight, limits.lowerBound), limits.upperBound)
             VStack(spacing: 0) {
-                content(height: max(0, geometry.size.height - height - gap))
+                content(width: geometry.size.width, height: max(0, geometry.size.height - height - gap))
                 if let dock {
-                    WorkbenchDockDivider(height: height, limits: limits, label: dock.dividerLabel) { proposed, finished in
+                    WorkbenchDivider(edge: .bottom, size: height, limits: limits, label: dock.dividerLabel) { proposed, finished in
                         let newHeight = min(max(proposed, limits.lowerBound), limits.upperBound)
                         if finished {
                             dockHeight = Double(newHeight)
@@ -254,7 +267,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                             if dock == .terminal, let terminal = workspace.terminalDock {
                                 TerminalDockView(dock: terminal)
                             } else {
-                                logDock(height: height)
+                                logDock(width: geometry.size.width, height: height)
                             }
                         }
                         .frame(width: geometry.size.width, height: height, alignment: .top)
@@ -540,15 +553,15 @@ struct RepositoryView<ProjectTabs: View>: View {
             .clipShape(RoundedRectangle(cornerRadius: WorkbenchLayout.radius))
     }
 
-    private func content(height: CGFloat) -> some View {
-        let inset = WorkbenchLayout.splitInset
+    private func content(width: CGFloat, height: CGFloat) -> some View {
         let comparing = workspace.comparedRef != nil
         let showsSidebar = comparing || projectVisible || workspace.commitToolVisible
-        let sidebarWidth: (min: CGFloat, ideal: CGFloat, max: CGFloat) = comparing ? (162, 184, 235) : (244, 276, 310)
-
-        // NSSplitView measures newly inserted panes at their ideal size during tool switches.
-        // Pass the work area's height to the panes themselves so their canvas stays full-height.
-        return HSplitView {
+        let layout = WorkbenchColumns(width: width, centerMin: 360,
+                                      leftMin: comparing ? 162 : (showsSidebar ? 244 : 0),
+                                      rightMin: comparing ? 222 : 0,
+                                      preferredLeft: comparing ? preferredWidth(.compareBranches, comparisonBranches) : preferredWidth(.sidebar, sidebarWidth),
+                                      preferredRight: preferredWidth(.compareFiles, comparisonFiles))
+        return HStack(spacing: 0) {
             if showsSidebar {
                 panel {
                     Group {
@@ -557,34 +570,49 @@ struct RepositoryView<ProjectTabs: View>: View {
                             ProjectFilesView(model: project, onEdit: editFile)
                         } else { changesPane }
                     }
-                    .frame(height: height, alignment: .top)
+                    .frame(width: layout.left, height: height, alignment: .top)
                 }
-                .frame(minWidth: sidebarWidth.min, idealWidth: sidebarWidth.ideal, maxWidth: sidebarWidth.max)
-                .padding(.trailing, inset)
-                .measureWorkbenchPane()
+                widthHandle(.left, layout, comparing ? .compareBranches : .sidebar,
+                            comparing ? $comparisonBranches : $sidebarWidth)
             }
-            panel { patchPane.frame(height: height) }
-                .frame(minWidth: 360, maxWidth: .infinity)
-                .padding(.leading, showsSidebar ? inset : 0)
-                .padding(.trailing, comparing ? inset : 0)
-                .measureWorkbenchPane()
+            panel { patchPane.frame(maxWidth: .infinity).frame(height: height) }
             if let comparedRef = workspace.comparedRef {
-                panel { comparisonPane(comparedRef).frame(height: height, alignment: .top) }
-                    .frame(minWidth: 222, idealWidth: 264, maxWidth: 334)
-                    .padding(.leading, inset)
-                    .measureWorkbenchPane()
+                widthHandle(.right, layout, .compareFiles, $comparisonFiles)
+                panel { comparisonPane(comparedRef).frame(width: layout.right, height: height, alignment: .top) }
             }
         }
-        .frame(height: height, alignment: .top)
-        .paintWorkbenchGutter()
+        .frame(width: width, height: height, alignment: .top)
     }
 
-    private func logDock(height: CGFloat) -> some View {
-        HSplitView {
+    private func preferredWidth(_ column: Column, _ saved: Double) -> CGFloat {
+        if let dragWidth, dragWidth.column == column { return dragWidth.value }
+        return CGFloat(saved)
+    }
+
+    private func widthHandle(_ edge: WorkbenchDivider.Edge, _ layout: WorkbenchColumns,
+                             _ column: Column, _ preferred: Binding<Double>) -> some View {
+        let limits = edge == .left ? layout.leftLimits : layout.rightLimits
+        let size = edge == .left ? layout.left : layout.right
+        return WorkbenchDivider(edge: edge, size: size, limits: limits, label: column.rawValue + " width") { proposed, finished in
+            let value = min(max(proposed.rounded(), limits.lowerBound), limits.upperBound)
+            if finished {
+                if dragWidth != nil || value != size { preferred.wrappedValue = value }
+                dragWidth = nil
+            } else if value != size {
+                dragWidth = (column, value)
+            }
+        }
+        .frame(width: WorkbenchLayout.gutter)
+        .frame(maxHeight: .infinity)
+    }
+
+    private func logDock(width: CGFloat, height: CGFloat) -> some View {
+        let layout = WorkbenchColumns(width: width, centerMin: 300, leftMin: branchesVisible ? 154 : 0,
+                                      rightMin: 210, preferredLeft: preferredWidth(.branches, logBranches), preferredRight: preferredWidth(.files, logFiles))
+        return HStack(spacing: 0) {
             if branchesVisible {
-                branchPane
-                    .frame(minWidth: 154, idealWidth: 182, maxWidth: 225)
-                    .frame(height: height)
+                branchPane.frame(width: layout.left, height: height)
+                widthHandle(.left, layout, .branches, $logBranches)
             }
             HistoryView(entries: workspace.entries, title: workspace.historyTitle,
                         search: $workspace.search, selection: Binding(
@@ -598,11 +626,10 @@ struct RepositoryView<ProjectTabs: View>: View {
                         isReplacing: workspace.isHistoryReplacing, loadError: workspace.historyError,
                         pageError: workspace.historyPageError,
                         scopeID: workspace.scope, retryLoad: { workspace.refresh(userInitiated: true) })
-                .frame(minWidth: 300, maxWidth: .infinity)
+                .frame(maxWidth: .infinity)
                 .frame(height: height)
-            inspector
-                .frame(minWidth: 210, idealWidth: 242, maxWidth: 305)
-                .frame(height: height)
+            widthHandle(.right, layout, .files, $logFiles)
+            inspector.frame(width: layout.right, height: height)
         }
         .background(Palette.panel)
     }

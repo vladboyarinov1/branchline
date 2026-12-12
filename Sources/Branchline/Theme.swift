@@ -47,8 +47,6 @@ enum WorkbenchLayout {
     static let fileRowHeight: CGFloat = 24
     static let toolStripWidth: CGFloat = 40
     static let gutter: CGFloat = 6
-    // NSSplitView contributes a one-point divider between the two pane insets.
-    static let splitInset: CGFloat = (gutter - 1) / 2
     static let panelInset: CGFloat = 8
     static let panelHeaderHeight: CGFloat = 28
     static let radius: CGFloat = 9

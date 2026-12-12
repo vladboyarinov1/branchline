@@ -98,18 +98,18 @@
                   <ListBox.ItemTemplate>
                     <DataTemplate DataType="{x:Type local:ChangeRow}">
                       <Grid Margin="{Binding Indent}" Height="22">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <CheckBox IsChecked="{Binding Included, Mode=OneWay}" Click="ToggleInclusion" IsEnabled="{Binding CanInclude}" AutomationProperties.Name="{Binding Title}"/>
                         <TextBlock x:Name="ChangeType" Grid.Column="1" Text="{Binding Type}" Foreground="{Binding Tone}" FontWeight="SemiBold"
                                    FontSize="10" Width="24" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <DockPanel Grid.Column="2" HorizontalAlignment="Left">
-                          <TextBlock DockPanel.Dock="Right" Text="×" Margin="5,0,0,0" VerticalAlignment="Center"
-                              Visibility="{Binding DeletedMark}" Foreground="{StaticResource Muted}" ToolTip="Deleted"/>
+                        <DockPanel Grid.Column="2">
                           <TextBlock x:Name="ChangeTitle" Text="{Binding Title}" Foreground="{Binding Tone}" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding Hint}"/>
-                        </DockPanel>
-                        <TextBlock Grid.Column="3" Text="{Binding Detail}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="92"
+                          <TextBlock Text="×" Margin="5,0,0,0" VerticalAlignment="Center"
+                              Visibility="{Binding DeletedMark}" Foreground="{StaticResource Muted}" ToolTip="Deleted"/>
+                          <TextBlock Text="{Binding Detail}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0"
                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding Hint}"/>
+                        </DockPanel>
                       </Grid>
                       <DataTemplate.Triggers>
                         <DataTrigger Binding="{Binding File}" Value="{x:Null}">

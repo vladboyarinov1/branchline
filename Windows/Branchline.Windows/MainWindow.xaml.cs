@@ -77,7 +77,7 @@ public partial class MainWindow : Window
         FitInitialWindow();
         SourceInitialized += (_, _) => WindowAppearance.Apply(this);
         HistoryList.ItemsSource = history;
-        rememberedSidebar = Math.Clamp(saved.SidebarWidth, 224, 560);
+        rememberedSidebar = Math.Max(224, saved.SidebarWidth);
         rememberedDock = Math.Clamp(saved.DockHeight, 120, 650);
         SidebarWidth.Width = new GridLength(rememberedSidebar);
         IsUnified = saved.Unified;
@@ -88,7 +88,7 @@ public partial class MainWindow : Window
         DiffRows.SizeChanged += (_, _) => UpdateDiffWidth();
         Workbench.SizeChanged += (_, _) => { if (dock is not null) ApplyDockHeight(); };
         TopWorkspace.SizeChanged += (_, _) =>
-            SidebarWidth.MaxWidth = Math.Clamp(TopWorkspace.ActualWidth - SideSplitter.Width - EditorColumn.MinWidth, 224, 560);
+            SidebarWidth.MaxWidth = Math.Max(224, TopWorkspace.ActualWidth - SideSplitter.Width - EditorColumn.MinWidth);
         historyDebounce.Tick += async (_, _) => { historyDebounce.Stop(); if (dock == "history") await ReloadHistoryAsync(); };
         saveDebounce.Tick += async (_, _) => { saveDebounce.Stop(); await SaveCurrentAsync(); };
         refreshDebounce.Tick += async (_, _) => { refreshDebounce.Stop(); await RefreshAsync(true); };
@@ -704,7 +704,7 @@ public partial class MainWindow : Window
     private void ToggleSidebar(string panel)
     {
         if (active is null) return;
-        if (sidebar is not null) rememberedSidebar = Math.Clamp(SidebarWidth.Width.Value, 224, 560);
+        if (sidebar is not null) rememberedSidebar = Math.Max(224, SidebarWidth.Width.Value);
         sidebar = sidebar == panel ? null : panel;
         ApplySidebar();
         if (sidebar == "project" && ProjectTree.ItemsSource is null) PopulateProjectTree();
@@ -1841,7 +1841,7 @@ public partial class MainWindow : Window
                     new Dictionary<string, string>(saved.Drafts, StringComparer.OrdinalIgnoreCase);
                 foreach (var repo in workspaces) drafts[repo.Git.Root] = repo.Draft;
                 new SavedSession(workspaces.Select(w => w.Git.Root).ToArray(), active?.Git.Root, drafts,
-                    sidebar is null ? rememberedSidebar : Math.Clamp(SidebarWidth.Width.Value, 224, 560),
+                    sidebar is null ? rememberedSidebar : Math.Max(224, SidebarWidth.Width.Value),
                     rememberedDock, IsUnified, FavoritePreferences).Save();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1938,6 +1938,14 @@ public partial class MainWindow : Window
         if (!large && active is { } target)
         {
             double previousWidth = Width, previousHeight = Height;
+            var originalSidebar = SidebarWidth.Width;
+            var available = TopWorkspace.ActualWidth - SideSplitter.Width - EditorColumn.MinWidth;
+            SidebarWidth.Width = new GridLength(Math.Min(760, available));
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            if (Math.Abs(SidebarWidth.ActualWidth - Math.Min(760, available)) > 1 ||
+                EditorColumn.ActualWidth < EditorColumn.MinWidth - 1)
+                throw new InvalidOperationException("The sidebar cannot use the available workspace.");
+            SidebarWidth.Width = originalSidebar;
             Width = MinWidth;
             Height = MinHeight;
             var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
