@@ -1026,7 +1026,11 @@ public partial class MainWindow : Window
                         }
                     }
                     finally { if (batch.Count > 0) project.Deletions.Push(batch); }
-                })) SetStatus("Files deleted. Ctrl+Z to restore.");
+                }))
+                {
+                    if (ReferenceEquals(project, active)) ChangesList.Focus();
+                    SetStatus("Files deleted. Ctrl+Z to restore.");
+                }
             };
             row.ContextMenu = new ContextMenu { Items = { toggle, copy, new Separator(), remove } };
         }
@@ -1052,7 +1056,10 @@ public partial class MainWindow : Window
         if (!ReferenceEquals(target, active) || file.Worktree == 'D' || !await FinishEditorAsync()) return;
         if (!ReferenceEquals(target, active)) return;
         if (await MutateAsync(async token => target.Deletions.Push([await ProjectActions.MoveToTrashAsync(target.Git.Root, file.Path, token)])))
+        {
+            if (ReferenceEquals(target, active)) ChangesList.Focus();
             SetStatus($"Deleted {Path.GetFileName(file.Path)}. Ctrl+Z to restore.");
+        }
     }
 
     private async Task UndoDeletionAsync(WorkspaceState target)

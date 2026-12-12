@@ -789,7 +789,10 @@ struct RepositoryView<ProjectTabs: View>: View {
                     let count = candidates.count
                     confirmation = Confirmation(title: "Move \(count) \(count == 1 ? "file" : "files") from \(title) to Trash?",
                         message: "Includes unchecked files. Staged content stays in the index. Use ⌘Z to restore.",
-                        button: "Move to Trash", destructive: true) { workspace.trashGroup(candidates) }
+                        button: "Move to Trash", destructive: true) {
+                            changesFocused = true
+                            workspace.trashGroup(candidates)
+                        }
                 }.disabled(candidates.isEmpty || workspace.activity != nil)
             }
             if expanded {
