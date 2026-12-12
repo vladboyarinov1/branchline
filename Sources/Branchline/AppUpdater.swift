@@ -95,21 +95,47 @@ enum ReleaseFeed {
             expected = size ?? 0
             self.report = report
         }
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
+        // A dedicated session serializes callbacks. The async convenience API suppresses byte events.
+        private var completion: CheckedContinuation<URL, Error>?
+        private var last = -1
+        func fetch(_ url: URL) async throws -> URL {
+            let client = URLSession(configuration: ReleaseFeed.session.configuration, delegate: self, delegateQueue: nil)
+            defer { client.finishTasksAndInvalidate() }
+            return try await withCheckedThrowingContinuation { continuation in
+                completion = continuation
+                client.downloadTask(with: url).resume()
+            }
+        }
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            completion?.resume(throwing: error ?? UpdateError.verification)
+            completion = nil
+        }
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+            guard let callback = completion else { return }
+            completion = nil
+            do {
+                guard let response = downloadTask.response else { throw UpdateError.verification }
+                try validate(response)
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent("branchline-\(UUID().uuidString).dmg")
+                try FileManager.default.moveItem(at: location, to: file)
+                report(100)
+                callback.resume(returning: file)
+            } catch { callback.resume(throwing: error) }
+        }
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytes: Int64,
                         totalBytesWritten total: Int64, totalBytesExpectedToWrite length: Int64) {
             guard total <= limit else { downloadTask.cancel(); return }
             let size = length > 0 ? length : expected
-            if size > 0 { report(Int(min(100, total * 100 / size))) }
+            guard size > 0 else { return }
+            let value = Int(min(100, total * 100 / size))
+            if value > last { last = value; report(value) }
         }
     }
 
     static func download(_ release: ReleaseUpdate, progress: @escaping @Sendable (Int) -> Void = { _ in }) async throws -> URL {
         let meter = Meter(release.size, progress)
-        let (temporary, response) = try await session.download(from: release.archive, delegate: meter)
-        progress(100)
+        let temporary = try await meter.fetch(release.archive)
         do {
-            try validate(response)
             let size = try temporary.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             guard size > 0, size <= limit else { throw UpdateError.verification }
             let file = try FileHandle(forReadingFrom: temporary)
@@ -118,9 +144,7 @@ enum ReleaseFeed {
             while let data = try file.read(upToCount: 65_536), !data.isEmpty { hash.update(data: data) }
             let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
             guard digest == release.sha256 else { throw UpdateError.verification }
-            let owned = FileManager.default.temporaryDirectory.appendingPathComponent("branchline-\(UUID().uuidString).dmg")
-            try FileManager.default.moveItem(at: temporary, to: owned)
-            return owned
+            return temporary
         } catch {
             try? FileManager.default.removeItem(at: temporary)
             throw error
