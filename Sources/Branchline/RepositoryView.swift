@@ -262,15 +262,14 @@ struct RepositoryView<ProjectTabs: View>: View {
                         }
                     }
                     .frame(height: gap)
-                    panel {
-                        ZStack(alignment: .top) {
-                            if dock == .terminal, let terminal = workspace.terminalDock {
-                                TerminalDockView(dock: terminal)
-                            } else {
-                                logDock(width: geometry.size.width, height: height)
-                            }
+                    if dock == .terminal, let terminal = workspace.terminalDock {
+                        panel {
+                            TerminalDockView(dock: terminal)
+                                .frame(width: geometry.size.width, height: height, alignment: .top)
                         }
-                        .frame(width: geometry.size.width, height: height, alignment: .top)
+                    } else {
+                        logDock(width: geometry.size.width, height: height)
+                            .frame(width: geometry.size.width, height: height, alignment: .top)
                     }
                 }
             }
@@ -604,11 +603,6 @@ struct RepositoryView<ProjectTabs: View>: View {
         }
         .frame(width: WorkbenchLayout.gutter)
         .frame(maxHeight: .infinity)
-        .background {
-            if column == .branches || column == .files {
-                Palette.stroke.frame(width: 1).allowsHitTesting(false)
-            }
-        }
     }
 
     private func logDock(width: CGFloat, height: CGFloat) -> some View {
@@ -616,27 +610,28 @@ struct RepositoryView<ProjectTabs: View>: View {
                                       rightMin: 210, preferredLeft: preferredWidth(.branches, logBranches), preferredRight: preferredWidth(.files, logFiles))
         return HStack(spacing: 0) {
             if branchesVisible {
-                branchPane.frame(width: layout.left, height: height)
+                panel { branchPane.frame(width: layout.left, height: height) }
                 widthHandle(.left, layout, .branches, $logBranches)
             }
-            HistoryView(entries: workspace.entries, title: workspace.historyTitle,
-                        search: $workspace.search, selection: Binding(
-                            get: { workspace.selection }, set: { workspace.selectCommit($0) }
-                        ),
-                        hasMore: workspace.hasMore, isLoading: workspace.isHistoryLoading,
-                        loadMore: workspace.loadMore, authorFilter: $workspace.historyAuthor,
-                        showDiff: showHistoryDiff, commitActions: logActions,
-                        branchesVisible: branchesVisible, toggleBranches: { branchesVisible.toggle() },
-                        clearFileFilter: workspace.clearFileHistory, fileFilter: workspace.historyPath,
-                        isReplacing: workspace.isHistoryReplacing, loadError: workspace.historyError,
-                        pageError: workspace.historyPageError,
-                        scopeID: workspace.scope, retryLoad: { workspace.refresh(userInitiated: true) })
-                .frame(maxWidth: .infinity)
-                .frame(height: height)
+            panel {
+                HistoryView(entries: workspace.entries, title: workspace.historyTitle,
+                            search: $workspace.search, selection: Binding(
+                                get: { workspace.selection }, set: { workspace.selectCommit($0) }
+                            ),
+                            hasMore: workspace.hasMore, isLoading: workspace.isHistoryLoading,
+                            loadMore: workspace.loadMore, authorFilter: $workspace.historyAuthor,
+                            showDiff: showHistoryDiff, commitActions: logActions,
+                            branchesVisible: branchesVisible, toggleBranches: { branchesVisible.toggle() },
+                            clearFileFilter: workspace.clearFileHistory, fileFilter: workspace.historyPath,
+                            isReplacing: workspace.isHistoryReplacing, loadError: workspace.historyError,
+                            pageError: workspace.historyPageError,
+                            scopeID: workspace.scope, retryLoad: { workspace.refresh(userInitiated: true) })
+                    .frame(maxWidth: .infinity)
+                    .frame(height: height)
+            }
             widthHandle(.right, layout, .files, $logFiles)
-            inspector.frame(width: layout.right, height: height)
+            panel { inspector.frame(width: layout.right, height: height) }
         }
-        .background(Palette.panel)
     }
 
     private var changesPane: some View {

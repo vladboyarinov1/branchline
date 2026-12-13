@@ -285,14 +285,7 @@
             ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" DragCompleted="RememberDockHeight"/>
         <Border Grid.Row="2" x:Name="DockCard" Style="{StaticResource PanelCard}" Visibility="Collapsed">
           <Grid>
-            <Grid x:Name="HistoryPanel" Margin="12,0,12,8">
-              <Grid.Resources>
-                <ControlTemplate x:Key="HistoryDivider" TargetType="GridSplitter">
-                  <Grid Background="Transparent">
-                    <Border Width="1" Background="{StaticResource Stroke}" IsHitTestVisible="False"/>
-                  </Grid>
-                </ControlTemplate>
-              </Grid.Resources>
+            <Grid x:Name="HistoryPanel" Background="{StaticResource Frame}">
               <Grid.RowDefinitions>
                 <RowDefinition Height="38"/><RowDefinition Height="28"/><RowDefinition Height="6"/><RowDefinition Height="*"/>
               </Grid.RowDefinitions>
@@ -300,14 +293,20 @@
                 <ColumnDefinition Width="200" MinWidth="120"/><ColumnDefinition Width="6"/>
                 <ColumnDefinition Width="*" MinWidth="180"/><ColumnDefinition Width="6"/><ColumnDefinition Width="208" MinWidth="130"/>
               </Grid.ColumnDefinitions>
-              <TextBlock x:Name="HistoryTitle" Text="Git Log" FontWeight="SemiBold" VerticalAlignment="Center"/>
-              <StackPanel Grid.Column="2" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+              <Border Grid.RowSpan="4" Style="{StaticResource PanelCard}"/>
+              <Border Grid.Column="2" Grid.RowSpan="4" Style="{StaticResource PanelCard}"/>
+              <Border Grid.Column="4" Grid.RowSpan="4" Style="{StaticResource PanelCard}"/>
+              <TextBlock Margin="12,0" x:Name="HistoryTitle" Text="Git Log" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <Grid Grid.Column="2" Margin="8,0" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
                 <Button x:Name="HistoryPathButton" Content="File history" Click="ClearFileHistory" Visibility="Collapsed"
-                        ToolTip="Clear the file history filter" MaxWidth="160"/>
-                <Button x:Name="HistoryAuthorButton" Content="Author…" Click="HistoryAuthorChanged" MaxWidth="135" ToolTip="Filter commits by author"/>
-                <Button Content="Hide" Click="HideDock"/>
-              </StackPanel>
-              <Grid Grid.Row="1">
+                        ToolTip="Clear the file history filter" MaxWidth="160" HorizontalAlignment="Left"/>
+                <Button Grid.Column="1" x:Name="HistoryAuthorButton" Content="Author…" Click="HistoryAuthorChanged" MaxWidth="135" ToolTip="Filter commits by author"/>
+              </Grid>
+              <Button Grid.Column="4" Content="Hide" Click="HideDock" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0"/>
+              <Grid Grid.Row="1" Margin="8,0">
                 <TextBox x:Name="BranchSearch" TextChanged="FilterBranches" AutomationProperties.Name="Search branches and tags"/>
                 <TextBlock Text="Branch or tag" Margin="7,0" VerticalAlignment="Center" IsHitTestVisible="False">
                   <TextBlock.Style>
@@ -320,7 +319,7 @@
                   </TextBlock.Style>
                 </TextBlock>
               </Grid>
-              <Grid Grid.Column="2" Grid.Row="1">
+              <Grid Grid.Column="2" Grid.Row="1" Margin="8,0">
                 <TextBox x:Name="HistorySearch" TextChanged="FilterHistory" AutomationProperties.Name="Search commits"
                          ToolTip="Search by message, author, or hash (Ctrl+F)"/>
                 <TextBlock Text="Message or hash" Margin="7,0" VerticalAlignment="Center" IsHitTestVisible="False">
@@ -334,7 +333,7 @@
                   </TextBlock.Style>
                 </TextBlock>
               </Grid>
-              <ListBox x:Name="BranchList" Grid.Row="3" SelectionChanged="BranchSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer"
+              <ListBox Margin="4,0,4,8" x:Name="BranchList" Grid.Row="3" SelectionChanged="BranchSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer"
                        VirtualizingStackPanel.IsVirtualizingWhenGrouping="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                        AutomationProperties.Name="Branches and tags">
                 <ListBox.ItemContainerStyle>
@@ -403,9 +402,9 @@
                   </GroupStyle>
                 </ListBox.GroupStyle>
               </ListBox>
-              <GridSplitter Grid.Row="1" Grid.RowSpan="3" Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Template="{StaticResource HistoryDivider}"
+              <GridSplitter Grid.RowSpan="4" Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent"
                             ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Resize branches and commit history"/>
-              <ListBox x:Name="HistoryList" Grid.Row="3" Grid.Column="2" SelectionChanged="CommitSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer"
+              <ListBox Margin="4,0,4,8" x:Name="HistoryList" Grid.Row="3" Grid.Column="2" SelectionChanged="CommitSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer"
                        ScrollViewer.ScrollChanged="HistoryScrolled" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Commit history">
                 <ListBox.ItemTemplate>
                   <DataTemplate DataType="{x:Type local:HistoryRow}">
@@ -425,9 +424,9 @@
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-              <GridSplitter Grid.Row="1" Grid.RowSpan="3" Grid.Column="3" Width="6" HorizontalAlignment="Stretch" Template="{StaticResource HistoryDivider}"
+              <GridSplitter Grid.RowSpan="4" Grid.Column="3" Width="6" HorizontalAlignment="Stretch" Background="Transparent"
                             ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Resize commit history and details"/>
-              <DockPanel Grid.Row="3" Grid.Column="4">
+              <DockPanel Grid.Row="3" Grid.Column="4" Margin="4,0,4,8">
                 <TextBlock x:Name="CommitDetail" DockPanel.Dock="Bottom" Margin="5,5,4,2" TextWrapping="Wrap" Style="{StaticResource MutedText}"/>
                 <ListBox x:Name="CommitFiles" DisplayMemberPath="Path" SelectionChanged="CommitFileSelected" AutomationProperties.Name="Files in selected commit"/>
               </DockPanel>
