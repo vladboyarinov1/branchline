@@ -604,6 +604,11 @@ struct RepositoryView<ProjectTabs: View>: View {
         }
         .frame(width: WorkbenchLayout.gutter)
         .frame(maxHeight: .infinity)
+        .background {
+            if column == .branches || column == .files {
+                Palette.stroke.frame(width: 1).allowsHitTesting(false)
+            }
+        }
     }
 
     private func logDock(width: CGFloat, height: CGFloat) -> some View {

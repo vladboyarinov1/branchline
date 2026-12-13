@@ -110,6 +110,71 @@ final class ToolWindowLayoutTests: XCTestCase {
         XCTAssertEqual(restored.size, 760)
     }
 
+    @MainActor
+    func testLogDividersReceiveDragsAndRememberBothWidths() async throws {
+        _ = NSApplication.shared
+        let root = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let workspace = Workspace()
+        try await workspace.attach(Git(root: root))
+        workspace.setFront(true)
+        defer { workspace.setFront(false) }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: root.lastPathComponent))
+        defer { defaults.removePersistentDomain(forName: root.lastPathComponent) }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 800),
+                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: RepositoryView(workspace: workspace) { Text("Log test") }
+            .defaultAppStorage(defaults))
+        window.contentView = host
+        func settle() async throws {
+            try await Task.sleep(for: .milliseconds(60))
+            host.layoutSubtreeIfNeeded()
+        }
+        try await settle()
+        if workspace.mode != .history || !workspace.historyToolVisible { workspace.send(.log) }
+        try await settle()
+        func find(_ view: NSView, _ name: String) -> WorkbenchDivider.Handle? {
+            if let divider = view as? WorkbenchDivider.Handle,
+               divider.accessibilityLabel() == "Git Log " + name + " width" { return divider }
+            for child in view.subviews {
+                if let result = find(child, name) { return result }
+            }
+            return nil
+        }
+        for (name, direction) in [("branches", CGFloat(1)), ("files", CGFloat(-1))] {
+            for target in [CGFloat(480), CGFloat(350)] {
+                let handle = try XCTUnwrap(find(host, name))
+                let rect = handle.convert(handle.bounds, to: nil)
+                XCTAssertGreaterThan(rect.height, 150)
+                XCTAssertEqual(rect.width, WorkbenchLayout.gutter, accuracy: 1)
+                for x in [rect.minX + 1, rect.midX, rect.maxX - 1] {
+                    let point = try XCTUnwrap(host.superview).convert(CGPoint(x: x, y: rect.midY), from: nil)
+                    XCTAssertTrue(host.hitTest(point) === handle, "\(name) \(String(describing: host.hitTest(point)))")
+                }
+                func event(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
+                    try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: rect.midY),
+                        modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                }
+                let end = rect.midX + direction * (target - handle.size)
+                handle.mouseDown(with: try event(.leftMouseDown, rect.midX))
+                handle.mouseDragged(with: try event(.leftMouseDragged, end))
+                try await settle()
+                XCTAssertEqual(handle.convert(handle.bounds, to: nil).midX, end, accuracy: 1)
+                handle.mouseUp(with: try event(.leftMouseUp, end))
+                try await settle()
+                XCTAssertEqual(defaults.double(forKey: "branchline.log." + name), target)
+            }
+        }
+        workspace.send(.log)
+        try await settle()
+        workspace.send(.log)
+        try await settle()
+        for name in ["branches", "files"] {
+            XCTAssertEqual(try XCTUnwrap(find(host, name)).size, 350)
+        }
+    }
+
     func testLogColumnLimits() {
         let log = WorkbenchColumns(width: 1400, centerMin: 300, leftMin: 154, rightMin: 210,
                                    preferredLeft: 670, preferredRight: 380)

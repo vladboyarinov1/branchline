@@ -286,6 +286,13 @@
         <Border Grid.Row="2" x:Name="DockCard" Style="{StaticResource PanelCard}" Visibility="Collapsed">
           <Grid>
             <Grid x:Name="HistoryPanel" Margin="12,0,12,8">
+              <Grid.Resources>
+                <ControlTemplate x:Key="HistoryDivider" TargetType="GridSplitter">
+                  <Grid Background="Transparent">
+                    <Border Width="1" Background="{StaticResource Stroke}" IsHitTestVisible="False"/>
+                  </Grid>
+                </ControlTemplate>
+              </Grid.Resources>
               <Grid.RowDefinitions>
                 <RowDefinition Height="38"/><RowDefinition Height="28"/><RowDefinition Height="6"/><RowDefinition Height="*"/>
               </Grid.RowDefinitions>
@@ -396,7 +403,7 @@
                   </GroupStyle>
                 </ListBox.GroupStyle>
               </ListBox>
-              <GridSplitter Grid.Row="1" Grid.RowSpan="3" Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent"
+              <GridSplitter Grid.Row="1" Grid.RowSpan="3" Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Template="{StaticResource HistoryDivider}"
                             ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Resize branches and commit history"/>
               <ListBox x:Name="HistoryList" Grid.Row="3" Grid.Column="2" SelectionChanged="CommitSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer"
                        ScrollViewer.ScrollChanged="HistoryScrolled" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Commit history">
@@ -418,7 +425,7 @@
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-              <GridSplitter Grid.Row="1" Grid.RowSpan="3" Grid.Column="3" Width="6" HorizontalAlignment="Stretch" Background="Transparent"
+              <GridSplitter Grid.Row="1" Grid.RowSpan="3" Grid.Column="3" Width="6" HorizontalAlignment="Stretch" Template="{StaticResource HistoryDivider}"
                             ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Resize commit history and details"/>
               <DockPanel Grid.Row="3" Grid.Column="4">
                 <TextBlock x:Name="CommitDetail" DockPanel.Dock="Bottom" Margin="5,5,4,2" TextWrapping="Wrap" Style="{StaticResource MutedText}"/>
