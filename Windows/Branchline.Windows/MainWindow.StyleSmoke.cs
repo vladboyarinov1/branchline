@@ -41,12 +41,19 @@ public partial class MainWindow
         var branchList = BranchList.TranslatePoint(new Point(), HistoryPanel);
         var commitSearch = HistorySearch.TranslatePoint(new Point(), HistoryPanel);
         var commitList = HistoryList.TranslatePoint(new Point(), HistoryPanel);
+        var branches = BranchesCard.TranslatePoint(new Point(), HistoryPanel);
+        var commits = CommitsCard.TranslatePoint(new Point(), HistoryPanel);
+        var files = FilesCard.TranslatePoint(new Point(), HistoryPanel);
         if (!Aligned(branchSearch.X, branchList.X) || !Aligned(commitSearch.X, commitList.X) ||
             !Aligned(HistoryTitle.TranslatePoint(new Point(), HistoryPanel).X, branchSearch.X) ||
             !Aligned(branchSearch.Y, commitSearch.Y) || !Aligned(branchList.Y, commitList.Y) ||
             !Aligned(BranchSearch.ActualWidth, BranchList.ActualWidth) || !Aligned(HistorySearch.ActualWidth, HistoryList.ActualWidth) ||
             !Aligned(BranchSearch.ActualHeight, 28) || !Aligned(HistorySearch.ActualHeight, 28) ||
-            !Aligned(commitList.X - branchList.X - BranchList.ActualWidth, 6))
+            !Aligned(branchList.X - branches.X, 8) || !Aligned(commitList.X - commits.X, 8) ||
+            !Aligned(BranchesCard.ActualWidth - BranchList.ActualWidth, 16) ||
+            !Aligned(CommitsCard.ActualWidth - HistoryList.ActualWidth, 16) ||
+            !Aligned(commits.X - branches.X - BranchesCard.ActualWidth, 6) ||
+            !Aligned(files.X - commits.X - CommitsCard.ActualWidth, 6))
             throw new InvalidOperationException("Git Log filters and lists do not share their column and row edges.");
 
         var labels = HistoryVisuals<TextBlock>(BranchList).Where(label => label.IsVisible).ToArray();

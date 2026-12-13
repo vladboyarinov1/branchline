@@ -293,10 +293,10 @@
                 <ColumnDefinition Width="200" MinWidth="120"/><ColumnDefinition Width="6"/>
                 <ColumnDefinition Width="*" MinWidth="180"/><ColumnDefinition Width="6"/><ColumnDefinition Width="208" MinWidth="130"/>
               </Grid.ColumnDefinitions>
-              <Border Grid.RowSpan="4" Style="{StaticResource PanelCard}"/>
-              <Border Grid.Column="2" Grid.RowSpan="4" Style="{StaticResource PanelCard}"/>
-              <Border Grid.Column="4" Grid.RowSpan="4" Style="{StaticResource PanelCard}"/>
-              <TextBlock Margin="12,0" x:Name="HistoryTitle" Text="Git Log" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <Border x:Name="BranchesCard" Grid.RowSpan="4" Style="{StaticResource PanelCard}"/>
+              <Border x:Name="CommitsCard" Grid.Column="2" Grid.RowSpan="4" Style="{StaticResource PanelCard}"/>
+              <Border x:Name="FilesCard" Grid.Column="4" Grid.RowSpan="4" Style="{StaticResource PanelCard}"/>
+              <TextBlock Margin="8,0" x:Name="HistoryTitle" Text="Git Log" FontWeight="SemiBold" VerticalAlignment="Center"/>
               <Grid Grid.Column="2" Margin="8,0" VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
@@ -333,7 +333,7 @@
                   </TextBlock.Style>
                 </TextBlock>
               </Grid>
-              <ListBox Margin="4,0,4,8" x:Name="BranchList" Grid.Row="3" SelectionChanged="BranchSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer"
+              <ListBox Margin="8,0,8,8" x:Name="BranchList" Grid.Row="3" SelectionChanged="BranchSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer"
                        VirtualizingStackPanel.IsVirtualizingWhenGrouping="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                        AutomationProperties.Name="Branches and tags">
                 <ListBox.ItemContainerStyle>
@@ -404,7 +404,7 @@
               </ListBox>
               <GridSplitter Grid.RowSpan="4" Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent"
                             ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Resize branches and commit history"/>
-              <ListBox Margin="4,0,4,8" x:Name="HistoryList" Grid.Row="3" Grid.Column="2" SelectionChanged="CommitSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer"
+              <ListBox Margin="8,0,8,8" x:Name="HistoryList" Grid.Row="3" Grid.Column="2" SelectionChanged="CommitSelected" PreviewMouseRightButtonDown="SelectRowUnderPointer"
                        ScrollViewer.ScrollChanged="HistoryScrolled" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Commit history">
                 <ListBox.ItemTemplate>
                   <DataTemplate DataType="{x:Type local:HistoryRow}">
@@ -426,7 +426,7 @@
               </ListBox>
               <GridSplitter Grid.RowSpan="4" Grid.Column="3" Width="6" HorizontalAlignment="Stretch" Background="Transparent"
                             ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Resize commit history and details"/>
-              <DockPanel Grid.Row="3" Grid.Column="4" Margin="4,0,4,8">
+              <DockPanel Grid.Row="3" Grid.Column="4" Margin="8,0,8,8">
                 <TextBlock x:Name="CommitDetail" DockPanel.Dock="Bottom" Margin="5,5,4,2" TextWrapping="Wrap" Style="{StaticResource MutedText}"/>
                 <ListBox x:Name="CommitFiles" DisplayMemberPath="Path" SelectionChanged="CommitFileSelected" AutomationProperties.Name="Files in selected commit"/>
               </DockPanel>
