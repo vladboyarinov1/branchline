@@ -1,6 +1,6 @@
 cask "branchline" do
-  version "1.0.28"
-  sha256 "35269d248604804c59c12adbe436b72c66e406ce782ac2187e51ac6a64dd4e56"
+  version "1.0.29"
+  sha256 "9fcd9921a5294ed1efbb9a2dcbec98596e13cd3da1cc57f240dbef6991c5545f"
 
   url "https://github.com/vladboyarinov1/branchline/releases/download/v#{version}/Branchline.dmg"
   name "Branchline"
