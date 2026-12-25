@@ -510,6 +510,74 @@ final class ToolWindowLayoutTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), result)
     }
 
+    @MainActor
+    func testWrappedDraftUsesFullHeightAndScrolls() async throws {
+        _ = NSApplication.shared
+        let draft = "feat: Сделать команду - Создать копию компонента интерфейса проекта"
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let workspace = Workspace()
+        let root = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try await workspace.attach(Git(root: root))
+        workspace.setFront(true)
+        defer { workspace.setFront(false) }
+        workspace.commitToolVisible = true
+        workspace.commitMessage = draft
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(244.0, forKey: "branchline.sidebar.width")
+        let host = NSHostingView(rootView: RepositoryView(workspace: workspace) { Text("Test") }.defaultAppStorage(defaults))
+        window.contentView = host
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        func find(_ view: NSView) -> NSTextView? {
+            if let text = view as? NSTextView, text.string == draft { return text }
+            for child in view.subviews {
+                if let text = find(child) { return text }
+            }
+            return nil
+        }
+        func settle() async throws {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(80))
+            host.layoutSubtreeIfNeeded()
+        }
+        try await settle()
+        let editor = try XCTUnwrap(find(host))
+        let scroll = try XCTUnwrap(editor.enclosingScrollView)
+
+        var parent = editor.superview
+        while parent != nil && !(parent is NSSplitView) { parent = parent?.superview }
+        let split = try XCTUnwrap(parent as? NSSplitView)
+        let manager = try XCTUnwrap(editor.layoutManager)
+        let container = try XCTUnwrap(editor.textContainer)
+        for height: CGFloat in [114, 147] {
+            split.setPosition(split.bounds.height - height - split.dividerThickness, ofDividerAt: 0)
+            try await settle()
+            manager.ensureLayout(for: container)
+            let textRect = manager.usedRect(for: container).offsetBy(
+                dx: editor.textContainerOrigin.x, dy: editor.textContainerOrigin.y
+            )
+            XCTAssertEqual(scroll.frame.width, 228, accuracy: 1)
+            XCTAssertGreaterThanOrEqual(scroll.contentSize.height, 57)
+            XCTAssertTrue(editor.visibleRect.contains(textRect))
+        }
+
+        let long = Array(repeating: draft, count: 10).joined(separator: "\n")
+        workspace.commitMessage = long
+        try await settle()
+        editor.scrollRangeToVisible(NSRange(location: editor.string.utf16.count, length: 0))
+        try await settle()
+        XCTAssertGreaterThan(scroll.contentView.bounds.minY, 100)
+        XCTAssertEqual(editor.string, long)
+        workspace.commitMessage = draft
+        try await settle()
+        XCTAssertEqual(editor.string, draft)
+        XCTAssertEqual(scroll.contentView.bounds.minY, 0, accuracy: 1)
+    }
+
     private func makeRepository() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

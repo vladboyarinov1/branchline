@@ -674,48 +674,41 @@ struct RepositoryView<ProjectTabs: View>: View {
         let second = byIndex ? workspace.unstaged : workspace.unversionedFiles
         let context = workspace.workingContext
         return VSplitView {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 4) {
-                        if !first.isEmpty {
-                            workingGroup(byIndex ? .staged : .changes, files: first, context: byIndex ? .staged : context)
-                        }
-                        if !second.isEmpty {
-                            workingGroup(byIndex ? .unstaged : .unversioned, files: second, context: byIndex ? .unstaged : context)
-                        }
+            ScrollView {
+                VStack(spacing: 4) {
+                    if !first.isEmpty {
+                        workingGroup(byIndex ? .staged : .changes, files: first, context: byIndex ? .staged : context)
                     }
-                    .padding(WorkbenchLayout.panelInset / 2)
-                }
-                .focusable()
-                .focusEffectDisabled()
-                .focused($changesFocused)
-                .accessibilityLabel("Working tree files")
-                .onChange(of: workingReveal) { _, id in
-                    guard let id else { return }
-                    proxy.scrollTo(id)
-                    workingReveal = nil
-                }
-                .onMoveCommand { direction in
-                    if direction == .up { moveWorkingFile(-1) }
-                    if direction == .down { moveWorkingFile(1) }
-                }
-                .background {
-                    CommitFileShortcuts { event in
-                        guard changesFocused, sheet == nil, confirmation == nil, workspace.notice == nil else {
-                            return false
-                        }
-                        if event.keyCode == 51 {
-                            guard let selected = workspace.focus, selected.context.isWorkingFile,
-                                  workspace.canTrashWorkingFile(selected.file) else { return false }
-                            if !event.isARepeat { workspace.trashWorkingFile(selected.file) }
-                        } else if event.charactersIgnoringModifiers?.lowercased() == "z" {
-                            guard workspace.canUndoFileDeletion else { return false }
-                            if !event.isARepeat { workspace.undoFileDeletion() }
-                        } else {
-                            return false
-                        }
-                        return true
+                    if !second.isEmpty {
+                        workingGroup(byIndex ? .unstaged : .unversioned, files: second, context: byIndex ? .unstaged : context)
                     }
+                }
+                .padding(WorkbenchLayout.panelInset / 2)
+            }
+            .focusable()
+            .focusEffectDisabled()
+            .focused($changesFocused)
+            .accessibilityLabel("Working tree files")
+            .onMoveCommand { direction in
+                if direction == .up { moveWorkingFile(-1) }
+                if direction == .down { moveWorkingFile(1) }
+            }
+            .background {
+                CommitFileShortcuts { event in
+                    guard changesFocused, sheet == nil, confirmation == nil, workspace.notice == nil else {
+                        return false
+                    }
+                    if event.keyCode == 51 {
+                        guard let selected = workspace.focus, selected.context.isWorkingFile,
+                              workspace.canTrashWorkingFile(selected.file) else { return false }
+                        if !event.isARepeat { workspace.trashWorkingFile(selected.file) }
+                    } else if event.charactersIgnoringModifiers?.lowercased() == "z" {
+                        guard workspace.canUndoFileDeletion else { return false }
+                        if !event.isARepeat { workspace.undoFileDeletion() }
+                    } else {
+                        return false
+                    }
+                    return true
                 }
             }
             .overlay {
@@ -733,7 +726,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                     }
                 }
             }
-            .frame(minHeight: 95, idealHeight: 250, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 95, idealHeight: 250, maxHeight: .infinity)
             VStack(alignment: .leading, spacing: 6) {
                 Toggle("Amend", isOn: Binding(
                     get: { workspace.amend }, set: workspace.updateAmend
@@ -745,7 +738,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                     focusRequest: commitFocusRequest == handledCommitFocus ? 0 : commitFocusRequest,
                     onFocus: { handledCommitFocus = $0 }
                 )
-                .frame(minHeight: 42, maxHeight: .infinity)
+                .frame(minHeight: 57, maxHeight: .infinity)
                 HStack(spacing: 5) {
                     Button(workspace.amend ? "Amend" : "Commit") { workspace.commit() }
                         .buttonStyle(StudioButton(kind: .primary, keepsEnabledAppearance: workspace.canCommitWhenIdle))
@@ -770,7 +763,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                 }
             }
             .padding(WorkbenchLayout.panelInset)
-            .frame(minHeight: 114, idealHeight: 128, maxHeight: 147)
+            .frame(maxWidth: .infinity, minHeight: 131, idealHeight: 147, maxHeight: 147)
         }
         .background(Palette.panel)
     }
@@ -782,7 +775,7 @@ struct RepositoryView<ProjectTabs: View>: View {
             if expanded { collapsedGroups.insert(group) }
             else { collapsedGroups.remove(group) }
         }
-        return LazyVStack(spacing: 1) {
+        return VStack(spacing: 1) {
             HStack(spacing: 4) {
                 Button(action: toggleExpanded) {
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
@@ -836,9 +829,8 @@ struct RepositoryView<ProjectTabs: View>: View {
                 }.disabled(candidates.isEmpty || workspace.activity != nil)
             }
             if expanded {
-                ForEach(files) { file in
+                FileRows(files: files, reveal: workingReveal?.context == context ? $workingReveal : nil) { file in
                     fileRow(file, context: context, change: group == .staged ? file.staged : (file.unstaged ?? file.staged))
-                        .id(FileFocus(file: file, context: context).id)
                 }
             }
         }
@@ -1022,10 +1014,8 @@ struct RepositoryView<ProjectTabs: View>: View {
                 StudioRule()
                 ScrollView {
                     if let detail {
-                        LazyVStack(spacing: 1) {
-                            ForEach(detail.files) { file in
-                                fileRow(file, context: .commit(detail.commit.hash), change: file.staged ?? file.unstaged)
-                            }
+                        FileRows(files: detail.files) { file in
+                            fileRow(file, context: .commit(detail.commit.hash), change: file.staged ?? file.unstaged)
                         }
                         .padding(WorkbenchLayout.panelInset / 2)
                     }
@@ -1136,10 +1126,8 @@ struct RepositoryView<ProjectTabs: View>: View {
                 }
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(workspace.comparedFiles) { file in
-                            fileRow(file, context: .comparison(ref.fullName), change: file.staged ?? file.unstaged)
-                        }
+                    FileRows(files: workspace.comparedFiles, spacing: 2) { file in
+                        fileRow(file, context: .comparison(ref.fullName), change: file.staged ?? file.unstaged)
                     }.padding(.horizontal, 7)
                 }
             }

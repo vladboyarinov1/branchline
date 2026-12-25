@@ -13,15 +13,17 @@ struct CommitMessageEditor: View {
 
     var body: some View {
         let boundary = RoundedRectangle(cornerRadius: 5)
-        NativeMessageEditor(text: $text, focusRequest: focusRequest, onFocus: onFocus) { focused in
-            isFocused = focused
-        }
-        .background(Palette.base, in: boundary)
-        .clipShape(boundary)
-        .overlay {
-            boundary.strokeBorder(isFocused ? Self.focusedStroke : Palette.stroke, lineWidth: 1)
-                .allowsHitTesting(false)
-        }
+        // Let the field define the viewport. NSScrollView already clips its document.
+        boundary.fill(Palette.base)
+            .overlay {
+                NativeMessageEditor(text: $text, focusRequest: focusRequest, onFocus: onFocus) { focused in
+                    isFocused = focused
+                }
+            }
+            .overlay {
+                boundary.strokeBorder(isFocused ? Self.focusedStroke : Palette.stroke, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
     }
 }
 
