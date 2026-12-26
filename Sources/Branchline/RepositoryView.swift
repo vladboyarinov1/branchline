@@ -683,6 +683,7 @@ struct RepositoryView<ProjectTabs: View>: View {
                         workingGroup(byIndex ? .unstaged : .unversioned, files: second, context: byIndex ? .unstaged : context)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(WorkbenchLayout.panelInset / 2)
             }
             .focusable()
@@ -714,6 +715,7 @@ struct RepositoryView<ProjectTabs: View>: View {
             .overlay {
                 if workspace.hasWorkingStatus && first.isEmpty && second.isEmpty {
                     Text("Working tree clean")
+                        .lineLimit(1)
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
                         .allowsHitTesting(false)

@@ -511,6 +511,51 @@ final class ToolWindowLayoutTests: XCTestCase {
     }
 
     @MainActor
+    func testChangesListKeepsSidebarWidthAfterCommit() async throws {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let workspace = Workspace()
+        let root = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try await workspace.attach(Git(root: root))
+        workspace.setFront(true)
+        defer { workspace.setFront(false) }
+        workspace.commitToolVisible = true
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(244.0, forKey: "branchline.sidebar.width")
+        let host = NSHostingView(rootView: RepositoryView(workspace: workspace) { Text("Test") }.defaultAppStorage(defaults))
+        window.contentView = host
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+
+        func findScroll(_ view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView, scroll.convert(scroll.bounds, to: host).minX < 244, scroll.frame.height > 100 { return scroll }
+            for child in view.subviews {
+                if let scroll = findScroll(child) { return scroll }
+            }
+            return nil
+        }
+        for _ in 0..<100 where workspace.trackedChanges.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(workspace.trackedChanges.count, 1)
+        host.layoutSubtreeIfNeeded()
+        try git(["commit", "-am", "Save changes"], at: root)
+        workspace.refresh()
+        for _ in 0..<100 where !workspace.trackedChanges.isEmpty || !workspace.hasWorkingStatus {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(workspace.hasWorkingStatus && workspace.trackedChanges.isEmpty)
+        try await Task.sleep(for: .milliseconds(120))
+        host.layoutSubtreeIfNeeded()
+        let scroll = try XCTUnwrap(findScroll(host))
+        XCTAssertEqual(scroll.frame.width, 244, accuracy: 1)
+    }
+
+    @MainActor
     func testWrappedDraftUsesFullHeightAndScrolls() async throws {
         _ = NSApplication.shared
         let draft = "feat: Сделать команду - Создать копию компонента интерфейса проекта"
